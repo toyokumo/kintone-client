@@ -1,6 +1,6 @@
 (ns kintone-client.test-helper
   (:require
-   [clojure.core.async :refer [chan put!]]
+   [clojure.core.async :as async]
    [kintone-client.authentication :as auth]
    [kintone-client.connection :as conn]
    [kintone-client.protocols :as pt]
@@ -28,26 +28,26 @@
     (-user-api-url [_ path]
       (fake-user-api-url path))
     (-get [_ url req]
-      (let [c (chan)]
-        (put! c (t/->KintoneResponse {:url url :req req} nil))
+      (let [c (async/chan)]
+        (async/put! c (t/->KintoneResponse {:url url :req req} nil))
         c))
     (-post [_ url req]
-      (let [c (chan)]
-        (put! c (t/->KintoneResponse {:url url :req req} nil))
+      (let [c (async/chan)]
+        (async/put! c (t/->KintoneResponse {:url url :req req} nil))
         c))
     (-put [_ url req]
-      (let [c (chan)]
-        (put! c (t/->KintoneResponse {:url url :req req} nil))
+      (let [c (async/chan)]
+        (async/put! c (t/->KintoneResponse {:url url :req req} nil))
         c))
     (-delete [_ url req]
-      (let [c (chan)]
-        (put! c (t/->KintoneResponse {:url url :req req} nil))
+      (let [c (async/chan)]
+        (async/put! c (t/->KintoneResponse {:url url :req req} nil))
         c))
     (-get-blob [_ url req]
-      (let [c (chan)]
-        (put! c (t/->KintoneResponse {:url url :req req} nil))
+      (let [c (async/chan)]
+        (async/put! c (t/->KintoneResponse {:url url :req req} nil))
         c))
     (-multipart-post [_ url req]
-      (let [c (chan)]
-        (put! c (t/->KintoneResponse {:url url :req req} nil))
+      (let [c (async/chan)]
+        (async/put! c (t/->KintoneResponse {:url url :req req} nil))
         c))))
