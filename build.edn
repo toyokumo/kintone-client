@@ -1,0 +1,10 @@
+{:lib toyokumo/kintone-client
+ :version "0.7.{{git/commit-count}}"
+ :description "A kintone client for Clojure"
+ :documents [{:file "CHANGELOG.md"
+              :match "Unreleased"
+              :action :append-after
+              :text "\n## {{version}}"}]
+ :github-actions? true
+ :licenses [{:name "The Apache Software License, Version 2.0"
+             :url "http://www.apache.org/licenses/LICENSE-2.0.txt"}]}

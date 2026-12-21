@@ -2,7 +2,7 @@
 
 A [kintone](https://www.kintone.com) client for Clojure.
 
-[![CircleCI](https://circleci.com/gh/toyokumo/kintone-client.svg?style=svg)](https://circleci.com/gh/toyokumo/kintone-client)
+[![Lint and Test](https://github.com/toyokumo/kintone-client/actions/workflows/lint-and-test.yml/badge.svg)](https://github.com/toyokumo/kintone-client/actions/workflows/lint-and-test.yml)
 [![cljdoc badge](https://cljdoc.org/badge/toyokumo/kintone-client)](https://cljdoc.org/d/toyokumo/kintone-client/CURRENT)
 [![Clojars Project](https://img.shields.io/clojars/v/toyokumo/kintone-client.svg)](https://clojars.org/toyokumo/kintone-client)
 
@@ -161,6 +161,22 @@ These are good examples of the usage of kintone-client.
  :space 99}
 ```
 - try tests
+
+## Development
+```shell
+make lint          # clj-kondo
+make format-check  # cljstyle
+make test          # kaocha
+make install       # install the jar to the local maven repository
+```
+
+### Release
+Run the [Tag and Release](https://github.com/toyokumo/kintone-client/actions/workflows/release.yml) workflow
+on the `main` branch from GitHub Actions. It does the following.
+
+1. Deploys the jar to Clojars. The version is `0.7.<the number of commits>` (see `build.edn`).
+1. Creates a tag and a GitHub release of the version.
+1. Opens a pull request which adds the version heading to `CHANGELOG.md`.
 
 ## Note
 - kintone-client doesn't convert a camelCase keyword (in kintone REST api response map) into kebab-case.
