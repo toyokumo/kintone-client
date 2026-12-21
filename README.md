@@ -163,6 +163,9 @@ These are good examples of the usage of kintone-client.
 - try tests
 
 ## Development
+Tool versions (Java, Clojure CLI, clj-kondo and cljstyle) are pinned in `mise.toml`.
+Run `mise install` to install them with [mise](https://mise.jdx.dev/).
+
 ```shell
 make lint          # clj-kondo
 make format-check  # cljstyle
