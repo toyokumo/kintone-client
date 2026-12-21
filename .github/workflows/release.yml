@@ -54,6 +54,8 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ steps.deploy.outputs.version }}
+          # Tag the commit which was tested and deployed, not the latest one of the default branch
+          commit: ${{ github.sha }}
           skipIfReleaseExists: true
           generateReleaseNotes: true
 
