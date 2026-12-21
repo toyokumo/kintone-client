@@ -17,7 +17,6 @@ dev-resources/config.edn
 .calva
 .lsp
 .envrc
-/node_modules
 *.DS_Store
 *.iml
 CLAUDE.md

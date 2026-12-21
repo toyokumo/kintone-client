@@ -21,8 +21,7 @@
 ;SOFTWARE.
 (ns kintone-client.url-test
   (:require
-   #?(:clj [clojure.test :refer [deftest testing are]]
-      :cljs [cljs.test :refer-macros [deftest testing are]])
+   [clojure.test :refer [deftest testing are]]
    [kintone-client.url :as sut]))
 
 (deftest extract-base-url-test

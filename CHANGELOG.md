@@ -1,6 +1,13 @@
 # Change Log
 
 ## Unreleased
+### Breaking
+- Drop ClojureScript support. kintone-client is now a Clojure only library.
+  - All namespaces except `kintone-client.constant.path.*` are `.clj` files and can no longer be required from ClojureScript.
+  - Remove the `:timeout` option (ClojureScript only) from `kintone-client.connection/new-connection` and the `timeout` field from the `Connection` record. `->Connection` takes one less positional argument.
+  - `:domain` is always required for `new-connection`.
+  - Remove the zero-arity `kintone-client.authentication/new-auth` and the 3-arity `kintone-client.record/file-upload` that were available only on ClojureScript.
+  - `cljs-ajax` and ClojureScript are no longer `provided` dependencies.
 
 ## 0.6.3
 ### Added
