@@ -47,7 +47,8 @@
        :response (if (some-> (get headers "Content-Type")
                              str/lower-case
                              (str/starts-with? "application/json"))
-                   (json/parse-string body true)
+                   ;; The body is a byte array when a file download fails
+                   (json/parse-string (if (bytes? body) (String. ^bytes body "UTF-8") body) true)
                    body)})
 
     (instance? Exception err)

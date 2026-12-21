@@ -29,6 +29,9 @@
     for example `Read timed out` on a socket timeout.
   - Java 21 or later is recommended. On older versions every running request uses a platform thread.
 
+### Fixed
+- `kintone-client.record/file-download` never returned a response when kintone responded with a JSON error.
+
 ### Breaking
 - Drop ClojureScript support. kintone-client is now a Clojure only library.
   - All namespaces except `kintone-client.constant.path.*` are `.clj` files and can no longer be required from ClojureScript.

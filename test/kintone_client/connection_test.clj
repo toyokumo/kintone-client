@@ -759,6 +759,20 @@
       (is (nil? (<!! c))
           "The channel is closed after the response"))))
 
+(deftest -get-blob-json-error-test
+  (with-redefs [client/post
+                (fn [_url _req]
+                  (throw (ex-info "Test error"
+                                  {:status 404
+                                   :headers {"Content-Type" "application/json; charset=utf-8"}
+                                   :body (.getBytes "{\"message\":\"Not found\"}" "UTF-8")})))]
+    (is (= (t/->KintoneResponse
+            nil
+            {:status 404
+             :status-text "404"
+             :response {:message "Not found"}})
+           (<!! (pt/-get-blob conn url {:params {:fileKey "x"}}))))))
+
 (deftest -get-blob-stream-test
   (with-redefs [client/post (fn [_url req]
                               {:body (.getBytes "abc") :as (:as req)})]
