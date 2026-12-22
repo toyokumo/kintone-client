@@ -297,6 +297,7 @@
 
   :connection-request-timeout - The time to wait for a connection from the pool
                                 when all connections to the domain are in use.
+                                It has no effect when :connection-pool is false.
                                 integer, milliseconds
                                 optional, default 10s
 
