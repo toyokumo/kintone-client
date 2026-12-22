@@ -92,8 +92,6 @@ You get this without any option.
 - A connection that has not been used for 60 seconds is closed when the next request is sent.
 
 ```clojure
-(require '[clj-http.conn-mgr :as conn-mgr])
-
 ;; Use your own pool instead of the shared one.
 ;; The options are those of clj-http.conn-mgr/make-reusable-conn-manager, and all optional.
 ;;   :default-per-route - max connections per domain (default 100)
@@ -105,7 +103,7 @@ You get this without any option.
                       :connection-pool pool})
 
 ;; kintone-client never closes a pool you made. Close it when it is no longer used
-(conn-mgr/shutdown-manager pool)
+(conn/close-connection-pool pool)
 
 ;; Or use no pool, which opens a new connection for every request
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})

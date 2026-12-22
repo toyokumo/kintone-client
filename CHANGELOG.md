@@ -3,10 +3,11 @@
 ## Unreleased
 ### Added
 - Add the `:connection-pool` option to `kintone-client.connection/new-connection`
-  and the function `kintone-client.connection/make-connection-pool`.
+  and the functions `make-connection-pool` and `close-connection-pool` of `kintone-client.connection`.
   - Connections are reused through a pool shared by all `Connection` objects by default (see Changed).
   - Pass a pool made by `make-connection-pool` to use it instead of the shared one,
     or `false` to open a new connection for every request as before.
+  - Close a pool you made with `close-connection-pool` when it is no longer used.
 - Add the `:connection-request-timeout` option to `kintone-client.connection/new-connection`.
   It is the time to wait for a connection from the pool when all connections to the domain are in use.
   The default is 30 seconds.

@@ -102,7 +102,7 @@
 
   A connection is reused only for the same domain, and is closed
   when it has been idle for 60 seconds.
-  The pool has no thread of its own. Call clj-http.conn-mgr/shutdown-manager
+  The pool has no thread of its own. Call close-connection-pool
   to close its connections when it is no longer used."
   (^PoolingHttpClientConnectionManager []
    (make-connection-pool {}))
@@ -112,6 +112,13 @@
             :default-per-route 100
             :threads 1000}
            opts))))
+
+(defn close-connection-pool
+  "Closes a pool made by make-connection-pool and all its connections.
+  A request sent through a closed pool fails with :status -1.
+  The pool shared by default lives as long as the process and cannot be closed."
+  [^PoolingHttpClientConnectionManager pool]
+  (conn-mgr/shutdown-manager pool))
 
 (defonce ^{:private true
            :doc "The connection pool shared by all connections. It is created on first use,
