@@ -139,6 +139,8 @@ when kintone responds with an HTTP status that the request may succeed after.
 - 502 and 504: only a request that reads, except getting records by a cursor.
   kintone may have processed the request already, so a request that writes is not sent again.
 - Other statuses, and a failure without an HTTP status such as a timeout, are not sent again.
+- A file upload from a stream (`InputStream`) is never sent again, even on 429 and 503,
+  because the stream cannot be read twice.
 
 It waits 1, 2, 4, 8 and then 10 seconds before sending again,
 so the response can be up to 7 seconds later with `:retry-count 3`.
