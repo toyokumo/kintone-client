@@ -60,8 +60,9 @@ jobs:
           generateReleaseNotes: true
 
       # The main branch accepts changes only through pull requests,
-      # so open a pull request instead of pushing to it directly.
-      - name: Open a pull request to update documents
+      # so open a pull request and merge it instead of pushing to it directly.
+      # If the merge fails, the release itself is done. Merge the pull request by hand.
+      - name: Update documents through a pull request
         run: |
           clojure -T:build update-documents
           git diff
@@ -79,6 +80,7 @@ jobs:
             --head "${branch}" \
             --title "Update for release ${VERSION}" \
             --body "Update documents for the release of ${VERSION}."
+          gh pr merge "${branch}" --merge
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.deploy.outputs.version }}
