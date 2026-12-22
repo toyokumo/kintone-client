@@ -1,6 +1,6 @@
 (ns kintone-client.record
   (:require
-   [clojure.core.async :refer [go go-loop <!]]
+   [clojure.core.async :as async]
    [kintone-client.constant.path.record :as path]
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t]))
@@ -108,13 +108,13 @@
   ([conn app]
    (get-all-records conn app nil))
   ([conn app opts]
-   (go
-     (let [res (<! (create-cursor conn app opts))
+   (async/go
+     (let [res (async/<! (create-cursor conn app opts))
            cursor (:res res)]
        (if (:err res)
          res
          (loop [ret []]
-           (let [res (<! (get-records-by-cursor conn cursor))]
+           (let [res (async/<! (get-records-by-cursor conn cursor))]
              (if (:err res)
                res
                (let [{:keys [records next]} (:res res)
@@ -193,11 +193,11 @@
   records - The sequence of record data that you want to add to kintone app.
             See API reference regarding record format."
   [conn app records]
-  (go-loop [[records :as rests] (partition-all 100 records)
-            ret (t/->KintoneResponse nil nil)]
+  (async/go-loop [[records :as rests] (partition-all 100 records)
+                  ret (t/->KintoneResponse nil nil)]
     (if (empty? records)
       ret
-      (let [res (<! (add-records conn app records))]
+      (let [res (async/<! (add-records conn app records))]
         (if (:err res)
           (t/->KintoneResponse (:res ret) (:err res))
           (let [ids (vec (concat (:ids (:res ret))
@@ -305,11 +305,11 @@
             See API reference regarding record format.
             If the request fail, all updating will be canceled."
   [conn app records]
-  (go-loop [[records :as rests] (partition-all 100 records)
-            ret (t/->KintoneResponse nil nil)]
+  (async/go-loop [[records :as rests] (partition-all 100 records)
+                  ret (t/->KintoneResponse nil nil)]
     (if (empty? records)
       ret
-      (let [res (<! (update-records conn app records))]
+      (let [res (async/<! (update-records conn app records))]
         (if (:err res)
           (t/->KintoneResponse (:res ret) (:err res))
           (let [records (vec (concat (:records (:res ret))
@@ -379,22 +379,22 @@
   query - The kintone query. It can't have limit or offset.
           string"
   [conn app query]
-  (go
-    (let [res (<! (create-cursor conn app {:fields [:$id]
-                                           :query query
-                                           :size 500}))]
+  (async/go
+    (let [res (async/<! (create-cursor conn app {:fields [:$id]
+                                                 :query query
+                                                 :size 500}))]
       (if (:err res)
         res
         (loop []
           (let [cursor (:res res)
-                res (<! (get-records-by-cursor conn cursor))]
+                res (async/<! (get-records-by-cursor conn cursor))]
             (if (:err res)
               res
               (let [{:keys [records next]} (:res res)
                     ids (map get-id-from-record records)]
                 (if (empty? ids)
                   (t/->KintoneResponse {} nil)
-                  (let [res (<! (delete-records conn app ids))]
+                  (let [res (async/<! (delete-records conn app ids))]
                     (if (or (:err res) (not next))
                       res
                       (recur))))))))))))

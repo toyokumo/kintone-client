@@ -100,7 +100,7 @@ You should use `Connection` object as the first argument on every API call.
 (require '[kintone-client.authentication :as auth])
 (require '[kintone-client.connection :as conn])
 (require '[kintone-client.record :as record])
-(require '[clojure.core.async :refer [<!!]])
+(require '[clojure.core.async :as async])
 
 (def conn (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                                 :domain "sample.kintone.com"}))
@@ -108,7 +108,7 @@ You should use `Connection` object as the first argument on every API call.
 (let [app 1111
       id 1
       ;; Block the thread and get response
-      res (<!! (record/get-record conn app id))]
+      res (async/<!! (record/get-record conn app id))]
   ;; Every API response is kintone-client.types/KintoneResonse
   (if (:err res)
     (log/error "Something bad happen")
@@ -123,13 +123,13 @@ You should use `Connection` object as the first argument on every API call.
 You can do insert, update, delete at once with `bulk-request`.
 `bulk-request` can be performed among different apps.
 ```clojure
-(<!! (r/bulk-request conn
-                     [ ;; NOTE: conn is omitted here.
-                      (r/add-record app {:name {:value "foo"}})
-                      (r/update-record app
-                                       {:id id
-                                        :record {:name {:value "foo"}}})
-                      (r/delete-records app [1 2 3])]))
+(async/<!! (record/bulk-request conn
+                                [ ;; NOTE: conn is omitted here.
+                                 (record/add-record app {:name {:value "foo"}})
+                                 (record/update-record app
+                                                       {:id id
+                                                        :record {:name {:value "foo"}}})
+                                 (record/delete-records app [1 2 3])]))
 ```
 `bulk-request` can be used with:
 - add-record

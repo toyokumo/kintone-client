@@ -1,6 +1,6 @@
 (ns kintone-client.user
   (:require
-   [clojure.core.async :refer [go-loop <!]]
+   [clojure.core.async :as async]
    [kintone-client.constant.path.user :as path]
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t]))
@@ -225,11 +225,11 @@
 
 (defn- get-all-by
   [conn func query-key response-key values]
-  (go-loop [[parted :as rests] (partition-all 100 values)
-            ret []]
+  (async/go-loop [[parted :as rests] (partition-all 100 values)
+                  ret []]
     (if (empty? parted)
       (t/->KintoneResponse {response-key ret} nil)
-      (let [res (<! (func conn {query-key parted}))]
+      (let [res (async/<! (func conn {query-key parted}))]
         (if (:err res)
           res
           (recur (rest rests) (concat ret (-> res :res response-key))))))))
@@ -237,9 +237,9 @@
 (defn- get-all
   [conn func response-key]
   (let [max-size 100]
-    (go-loop [ret []]
-      (let [res (<! (func conn {:offset (count ret)
-                                :size max-size}))]
+    (async/go-loop [ret []]
+      (let [res (async/<! (func conn {:offset (count ret)
+                                      :size max-size}))]
         (if (:err res)
           res
           (let [users (-> res :res response-key)

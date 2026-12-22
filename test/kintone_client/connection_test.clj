@@ -2,7 +2,7 @@
   (:require
    [clj-http.client :as client]
    [clj-http.conn-mgr :as conn-mgr]
-   [clojure.core.async :refer [<!!]]
+   [clojure.core.async :as async]
    [clojure.test :refer [deftest is testing]]
    [kintone-client.authentication :as auth]
    [kintone-client.connection :refer [make-connection-pool new-connection]]
@@ -120,7 +120,7 @@
                  :socket-timeout 30000
                  :form-params {:id 1}}
                 nil)
-               (<!! (pt/-get conn url {:params {:id 1}}))))))
+               (async/<!! (pt/-get conn url {:params {:id 1}}))))))
 
     (testing "default-handler-user-api"
       (with-redefs [client/get (fn [_url req]
@@ -136,7 +136,7 @@
                  :socket-timeout 30000
                  :query-params {:id 1}}
                 nil)
-               (<!! (pt/-get conn user-api-url {:params {:id 1}}))))))
+               (async/<!! (pt/-get conn user-api-url {:params {:id 1}}))))))
 
     (testing "custom handler"
       (with-redefs [client/post (fn [_url req]
@@ -154,9 +154,9 @@
                         :socket-timeout 30000
                         :form-params {:id 1}}}
                 nil)
-               (<!! (pt/-get (assoc conn :handler identity)
-                             url
-                             {:params {:id 1}}))))))
+               (async/<!! (pt/-get (assoc conn :handler identity)
+                                   url
+                                   {:params {:id 1}}))))))
 
     (testing "custom handler user api"
       (with-redefs [client/get (fn [_url req]
@@ -172,9 +172,9 @@
                         :socket-timeout 30000
                         :query-params {:id 1}}}
                 nil)
-               (<!! (pt/-get (assoc conn :handler identity)
-                             user-api-url
-                             {:params {:id 1}})))))))
+               (async/<!! (pt/-get (assoc conn :handler identity)
+                                   user-api-url
+                                   {:params {:id 1}})))))))
 
   (testing "Negative"
     (testing "ExceptionInfo"
@@ -190,7 +190,7 @@
                   {:status 400
                    :status-text "400"
                    :response {:message "Something bad happen"}})
-                 (<!! (pt/-get conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-get conn url {:params {:id 1}}))))))
 
       (testing "JSON response user api"
         (with-redefs [client/get
@@ -204,7 +204,7 @@
                   {:status 400
                    :status-text "400"
                    :response {:message "Something bad happen"}})
-                 (<!! (pt/-get conn user-api-url {:params {:id 1}}))))))
+                 (async/<!! (pt/-get conn user-api-url {:params {:id 1}}))))))
 
       (testing "HTML response"
         (with-redefs [client/post
@@ -218,7 +218,7 @@
                   {:status 400
                    :status-text "400"
                    :response "<!DOCTYPE html><html></html>"})
-                 (<!! (pt/-get conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-get conn url {:params {:id 1}}))))))
 
       (testing "HTML response user api"
         (with-redefs [client/get
@@ -232,7 +232,7 @@
                   {:status 400
                    :status-text "400"
                    :response "<!DOCTYPE html><html></html>"})
-                 (<!! (pt/-get conn user-api-url {:params {:id 1}}))))))
+                 (async/<!! (pt/-get conn user-api-url {:params {:id 1}}))))))
 
       (testing "custom error-handler"
         (with-redefs [client/post
@@ -244,9 +244,9 @@
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
-                 (<!! (pt/-get (assoc conn :error-handler (fn [err] (:body (ex-data err))))
-                               url
-                               {:params {:id 1}}))))))
+                 (async/<!! (pt/-get (assoc conn :error-handler (fn [err] (:body (ex-data err))))
+                                     url
+                                     {:params {:id 1}}))))))
 
       (testing "custom error-handler user api"
         (with-redefs [client/get
@@ -258,16 +258,16 @@
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
-                 (<!! (pt/-get (assoc conn :error-handler (fn [err] (:body (ex-data err))))
-                               user-api-url
-                               {:params {:id 1}})))))))
+                 (async/<!! (pt/-get (assoc conn :error-handler (fn [err] (:body (ex-data err))))
+                                     user-api-url
+                                     {:params {:id 1}})))))))
 
     (testing "Exception"
       (with-redefs [client/post
                     (fn [_url _req]
                       (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
-              (:err (<!! (pt/-get conn url {:params {:id 1}})))]
+              (:err (async/<!! (pt/-get conn url {:params {:id 1}})))]
           (is (= status -1))
           (is (= status-text "Test error"))
           (is (= (type response) Exception)))))
@@ -277,7 +277,7 @@
                     (fn [_url _req]
                       (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
-              (:err (<!! (pt/-get conn user-api-url {:params {:id 1}})))]
+              (:err (async/<!! (pt/-get conn user-api-url {:params {:id 1}})))]
           (is (= status -1))
           (is (= status-text "Test error"))
           (is (= (type response) Exception)))))))
@@ -298,7 +298,7 @@
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
-             (<!! (pt/-post conn url {:params {:id 1}}))))))
+             (async/<!! (pt/-post conn url {:params {:id 1}}))))))
 
   (testing "Positive but custom handler"
     (with-redefs [client/post (fn [_url req]
@@ -306,9 +306,9 @@
       (is (= (t/->KintoneResponse
               {:id 1}
               nil)
-             (<!! (pt/-post (assoc conn :handler (comp :form-params :body))
-                            url
-                            {:params {:id 1}}))))))
+             (async/<!! (pt/-post (assoc conn :handler (comp :form-params :body))
+                                  url
+                                  {:params {:id 1}}))))))
 
   (testing "Negative"
     (testing "ExceptionInfo"
@@ -324,7 +324,7 @@
                   {:status 400
                    :status-text "400"
                    :response {:message "Something bad happen"}})
-                 (<!! (pt/-post conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-post conn url {:params {:id 1}}))))))
 
       (testing "HTML response"
         (with-redefs [client/post
@@ -338,7 +338,7 @@
                   {:status 400
                    :status-text "400"
                    :response "<!DOCTYPE html><html></html>"})
-                 (<!! (pt/-post conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-post conn url {:params {:id 1}}))))))
 
       (testing "custom error-handler"
         (with-redefs [client/post
@@ -350,16 +350,16 @@
           (is (= (t/->KintoneResponse
                   nil
                   "<!DOCTYPE html><html></html>")
-                 (<!! (pt/-post (assoc conn :error-handler (fn [err] (:body (ex-data err))))
-                                url
-                                {:params {:id 1}})))))))
+                 (async/<!! (pt/-post (assoc conn :error-handler (fn [err] (:body (ex-data err))))
+                                      url
+                                      {:params {:id 1}})))))))
 
     (testing "Exception"
       (with-redefs [client/post
                     (fn [_url _req]
                       (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
-              (:err (<!! (pt/-post conn url {:params {:id 1}})))]
+              (:err (async/<!! (pt/-post conn url {:params {:id 1}})))]
           (is (= status -1))
           (is (= status-text "Test error"))
           (is (= (type response) Exception)))))))
@@ -380,7 +380,7 @@
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
-             (<!! (pt/-put conn url {:params {:id 1}}))))))
+             (async/<!! (pt/-put conn url {:params {:id 1}}))))))
 
   (testing "Positive but custom handler"
     (with-redefs [client/put (fn [_url req]
@@ -388,9 +388,9 @@
       (is (= (t/->KintoneResponse
               {:id 1}
               nil)
-             (<!! (pt/-put (assoc conn :handler (comp :form-params :body))
-                           url
-                           {:params {:id 1}}))))))
+             (async/<!! (pt/-put (assoc conn :handler (comp :form-params :body))
+                                 url
+                                 {:params {:id 1}}))))))
 
   (testing "Negative"
     (testing "ExceptionInfo"
@@ -406,7 +406,7 @@
                   {:status 400
                    :status-text "400"
                    :response {:message "Something bad happen"}})
-                 (<!! (pt/-put conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-put conn url {:params {:id 1}}))))))
 
       (testing "HTML response"
         (with-redefs [client/put
@@ -420,7 +420,7 @@
                   {:status 400
                    :status-text "400"
                    :response "<!DOCTYPE html><html></html>"})
-                 (<!! (pt/-put conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-put conn url {:params {:id 1}}))))))
 
       (testing "custom error-handler"
         (with-redefs [client/put
@@ -432,16 +432,16 @@
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
-                 (<!! (pt/-put (assoc conn :error-handler (comp :body ex-data))
-                               url
-                               {:params {:id 1}})))))))
+                 (async/<!! (pt/-put (assoc conn :error-handler (comp :body ex-data))
+                                     url
+                                     {:params {:id 1}})))))))
 
     (testing "Exception"
       (with-redefs [client/put
                     (fn [_url _req]
                       (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
-              (:err (<!! (pt/-put conn url {:params {:id 1}})))]
+              (:err (async/<!! (pt/-put conn url {:params {:id 1}})))]
           (is (= status -1))
           (is (= status-text "Test error"))
           (is (= (type response) Exception)))))))
@@ -462,7 +462,7 @@
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
-             (<!! (pt/-delete conn url {:params {:id 1}}))))))
+             (async/<!! (pt/-delete conn url {:params {:id 1}}))))))
 
   (testing "Positive but custom handler"
     (with-redefs [client/delete (fn [_url req]
@@ -470,9 +470,9 @@
       (is (= (t/->KintoneResponse
               {:id 1}
               nil)
-             (<!! (pt/-delete (assoc conn :handler (comp :form-params :body))
-                              url
-                              {:params {:id 1}}))))))
+             (async/<!! (pt/-delete (assoc conn :handler (comp :form-params :body))
+                                    url
+                                    {:params {:id 1}}))))))
 
   (testing "Negative"
     (testing "ExceptionInfo"
@@ -488,7 +488,7 @@
                   {:status 400
                    :status-text "400"
                    :response {:message "Something bad happen"}})
-                 (<!! (pt/-delete conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-delete conn url {:params {:id 1}}))))))
 
       (testing "HTML response"
         (with-redefs [client/delete
@@ -502,7 +502,7 @@
                   {:status 400
                    :status-text "400"
                    :response "<!DOCTYPE html><html></html>"})
-                 (<!! (pt/-delete conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-delete conn url {:params {:id 1}}))))))
 
       (testing "custom error-handler"
         (with-redefs [client/delete
@@ -514,16 +514,16 @@
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
-                 (<!! (pt/-delete (assoc conn :error-handler (comp :body ex-data))
-                                  url
-                                  {:params {:id 1}})))))))
+                 (async/<!! (pt/-delete (assoc conn :error-handler (comp :body ex-data))
+                                        url
+                                        {:params {:id 1}})))))))
 
     (testing "Exception"
       (with-redefs [client/delete
                     (fn [_url _req]
                       (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
-              (:err (<!! (pt/-delete conn url {:params {:id 1}})))]
+              (:err (async/<!! (pt/-delete conn url {:params {:id 1}})))]
           (is (= status -1))
           (is (= status-text "Test error"))
           (is (= (type response) Exception)))))))
@@ -543,7 +543,7 @@
                :form-params {:id 1}
                :as :byte-array}
               nil)
-             (<!! (pt/-get-blob conn url {:params {:id 1}}))))
+             (async/<!! (pt/-get-blob conn url {:params {:id 1}}))))
 
       (is (= (t/->KintoneResponse
               {:headers {"X-Cybozu-API-Token" "TestApiToken"
@@ -556,8 +556,8 @@
                :form-params {:id 1}
                :as :auto}
               nil)
-             (<!! (pt/-get-blob conn url {:params {:id 1}
-                                          :as :auto}))))))
+             (async/<!! (pt/-get-blob conn url {:params {:id 1}
+                                                :as :auto}))))))
 
   (testing "Positive but custom handler"
     (with-redefs [client/post (fn [_url req]
@@ -565,9 +565,9 @@
       (is (= (t/->KintoneResponse
               {:id 1}
               nil)
-             (<!! (pt/-get-blob (assoc conn :handler (comp :form-params :body))
-                                url
-                                {:params {:id 1}}))))))
+             (async/<!! (pt/-get-blob (assoc conn :handler (comp :form-params :body))
+                                      url
+                                      {:params {:id 1}}))))))
 
   (testing "Negative"
     (testing "ExceptionInfo"
@@ -583,7 +583,7 @@
                   {:status 400
                    :status-text "400"
                    :response {:message "Something bad happen"}})
-                 (<!! (pt/-get-blob conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-get-blob conn url {:params {:id 1}}))))))
 
       (testing "HTML response"
         (with-redefs [client/post
@@ -597,7 +597,7 @@
                   {:status 400
                    :status-text "400"
                    :response "<!DOCTYPE html><html></html>"})
-                 (<!! (pt/-get-blob conn url {:params {:id 1}}))))))
+                 (async/<!! (pt/-get-blob conn url {:params {:id 1}}))))))
 
       (testing "custom error-handler"
         (with-redefs [client/post
@@ -609,16 +609,16 @@
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
-                 (<!! (pt/-get-blob (assoc conn :error-handler (comp :body ex-data))
-                                    url
-                                    {:params {:id 1}})))))))
+                 (async/<!! (pt/-get-blob (assoc conn :error-handler (comp :body ex-data))
+                                          url
+                                          {:params {:id 1}})))))))
 
     (testing "Exception"
       (with-redefs [client/post
                     (fn [_url _req]
                       (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
-              (:err (<!! (pt/-get-blob conn url {:params {:id 1}})))]
+              (:err (async/<!! (pt/-get-blob conn url {:params {:id 1}})))]
           (is (= status -1))
           (is (= status-text "Test error"))
           (is (= (type response) Exception)))))))
@@ -640,7 +640,7 @@
                :multipart-charset "UTF-8"
                :multipart-mode HttpMultipartMode/BROWSER_COMPATIBLE}
               nil)
-             (<!! (pt/-multipart-post conn url {:multipart [{:id 1}]}))))))
+             (async/<!! (pt/-multipart-post conn url {:multipart [{:id 1}]}))))))
 
   (testing "Positive but custom handler"
     (with-redefs [client/post (fn [_url req]
@@ -648,9 +648,9 @@
       (is (= (t/->KintoneResponse
               [{:id 1}]
               nil)
-             (<!! (pt/-multipart-post (assoc conn :handler (comp :multipart :body))
-                                      url
-                                      {:multipart [{:id 1}]}))))))
+             (async/<!! (pt/-multipart-post (assoc conn :handler (comp :multipart :body))
+                                            url
+                                            {:multipart [{:id 1}]}))))))
 
   (testing "Negative"
     (testing "ExceptionInfo"
@@ -667,7 +667,7 @@
                   {:status 400
                    :status-text "400"
                    :response {:message "Something bad happen"}})
-                 (<!! (pt/-multipart-post conn url {:multipart [{:id 1}]}))))))
+                 (async/<!! (pt/-multipart-post conn url {:multipart [{:id 1}]}))))))
 
       (testing "HTML response"
         (with-redefs [client/post
@@ -682,7 +682,7 @@
                   {:status 400
                    :status-text "400"
                    :response "<!DOCTYPE html><html></html>"})
-                 (<!! (pt/-multipart-post conn url {:multipart [{:id 1}]}))))))
+                 (async/<!! (pt/-multipart-post conn url {:multipart [{:id 1}]}))))))
 
       (testing "custom error-handler"
         (with-redefs [client/post
@@ -695,16 +695,16 @@
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
-                 (<!! (pt/-multipart-post (assoc conn :error-handler (comp :body ex-data))
-                                          url
-                                          {:multipart [{:id 1}]})))))))
+                 (async/<!! (pt/-multipart-post (assoc conn :error-handler (comp :body ex-data))
+                                                url
+                                                {:multipart [{:id 1}]})))))))
 
     (testing "Exception"
       (with-redefs [client/post
                     (fn [_url _req]
                       (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
-              (:err (<!! (pt/-multipart-post conn url {:multipart [{:id 1}]})))]
+              (:err (async/<!! (pt/-multipart-post conn url {:multipart [{:id 1}]})))]
           (is (= status -1))
           (is (= status-text "Test error"))
           (is (= (type response) Exception)))))))
@@ -713,31 +713,31 @@
   (with-redefs [client/post (fn [_url req]
                               {:body (:connection-manager req)})]
     (testing "The shared pool is used by default"
-      (let [pool (:res (<!! (pt/-post (new-connection {:auth auth
-                                                       :domain "sample.kintone.com"})
-                                      url
-                                      {})))]
+      (let [pool (:res (async/<!! (pt/-post (new-connection {:auth auth
+                                                             :domain "sample.kintone.com"})
+                                            url
+                                            {})))]
         (is (conn-mgr/reusable? pool))
         (is (identical? pool
-                        (:res (<!! (pt/-post (new-connection {:auth auth
-                                                              :domain "other.kintone.com"})
-                                             url
-                                             {})))))))
+                        (:res (async/<!! (pt/-post (new-connection {:auth auth
+                                                                    :domain "other.kintone.com"})
+                                                   url
+                                                   {})))))))
 
     (testing "The given pool is used"
       (let [pool (make-connection-pool)]
         (try
           (is (identical? pool
-                          (:res (<!! (pt/-post (new-connection {:auth auth
-                                                                :domain "sample.kintone.com"
-                                                                :connection-pool pool})
-                                               url
-                                               {})))))
+                          (:res (async/<!! (pt/-post (new-connection {:auth auth
+                                                                      :domain "sample.kintone.com"
+                                                                      :connection-pool pool})
+                                                     url
+                                                     {})))))
           (finally
             (conn-mgr/shutdown-manager pool)))))
 
     (testing "No pool is used when it is false"
-      (is (nil? (:res (<!! (pt/-post conn url {})))))))
+      (is (nil? (:res (async/<!! (pt/-post conn url {})))))))
 
   (testing "A value that is neither a pool nor false is rejected"
     (is (thrown? IllegalArgumentException
@@ -768,20 +768,20 @@
                               {:body (select-keys req [:connection-timeout :connection-request-timeout])})]
     (testing "Waiting for a connection from the pool is limited by default"
       (is (= {:connection-timeout 10000 :connection-request-timeout 10000}
-             (:res (<!! (pt/-post conn url {}))))))
+             (:res (async/<!! (pt/-post conn url {}))))))
 
     (testing "Each timeout is set by its own option"
       (is (= {:connection-timeout 500 :connection-request-timeout 10000}
-             (:res (<!! (pt/-post (assoc conn :connection-timeout 500) url {})))))
+             (:res (async/<!! (pt/-post (assoc conn :connection-timeout 500) url {})))))
       (is (= {:connection-timeout 10000 :connection-request-timeout 500}
-             (:res (<!! (pt/-post (assoc conn :connection-request-timeout 500) url {}))))))))
+             (:res (async/<!! (pt/-post (assoc conn :connection-request-timeout 500) url {}))))))))
 
 (deftest channel-test
   (with-redefs [client/post (fn [_url req]
                               {:body req})]
     (let [c (pt/-post conn url {})]
-      (is (some? (<!! c)))
-      (is (nil? (<!! c))
+      (is (some? (async/<!! c)))
+      (is (nil? (async/<!! c))
           "The channel is closed after the response"))))
 
 (deftest -get-blob-json-error-test
@@ -796,12 +796,12 @@
             {:status 404
              :status-text "404"
              :response {:message "Not found"}})
-           (<!! (pt/-get-blob conn url {:params {:fileKey "x"}}))))))
+           (async/<!! (pt/-get-blob conn url {:params {:fileKey "x"}}))))))
 
 (deftest -get-blob-stream-test
   (with-redefs [client/post (fn [_url req]
                               {:body (.getBytes "abc") :as (:as req)})]
-    (let [res (:res (<!! (pt/-get-blob (assoc conn :handler identity) url {:as :stream})))]
+    (let [res (:res (async/<!! (pt/-get-blob (assoc conn :handler identity) url {:as :stream})))]
       (is (= :byte-array (:as res))
           "The body is read completely before the stream is returned")
       (is (= "abc" (slurp (:body res)))))))
@@ -812,7 +812,7 @@
                                 {:body (.getBytes "あいう" "Shift_JIS")
                                  :headers {"content-type" "text/plain; charset=Shift_JIS"}
                                  :as (:as req)})]
-      (let [res (:res (<!! (pt/-get-blob (assoc conn :handler identity) url {:as :reader})))]
+      (let [res (:res (async/<!! (pt/-get-blob (assoc conn :handler identity) url {:as :reader})))]
         (is (= :byte-array (:as res)))
         (is (instance? java.io.Reader (:body res)))
         (is (= "あいう" (slurp (:body res)))))))
@@ -826,4 +826,4 @@
                                                  :headers {"Content-Type" "application/json"}
                                                  :body (.getBytes "{\"code\":\"GAIA_BL01\"}")})))]
       (is (= {:code "GAIA_BL01"}
-             (:response (:err (<!! (pt/-get-blob conn url {:as :reader})))))))))
+             (:response (:err (async/<!! (pt/-get-blob conn url {:as :reader})))))))))
