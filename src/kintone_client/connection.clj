@@ -53,7 +53,7 @@
 
     (instance? Exception err)
     {:status -1
-     :status-text (.getMessage err)
+     :status-text (.getMessage ^Exception err)
      :response err}
 
     :else
@@ -73,7 +73,8 @@
 (defn make-connection-pool
   "Makes a connection pool to pass to new-connection as :connection-pool.
   Use this when the pool shared by default does not fit, for example to give
-  some connection objects a pool of their own or to use a client certificate.
+  some connection objects a pool of their own or to use a client certificate
+  (:keystore, :keystore-type and :keystore-pass).
 
   opts is a map of the options of clj-http.conn-mgr/make-reusable-conn-manager.
   They are all optional. The following have a default value suited to kintone.
