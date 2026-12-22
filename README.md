@@ -14,10 +14,6 @@ Every API run asynchronously to use [clj-http](https://github.com/dakrone/clj-ht
 [core.async](https://github.com/clojure/core.async).
 They return a channel of core.async.
 
-> **Note**
-> ClojureScript support was removed after 0.6.3. Use 0.6.3 or earlier if you need it.
-> Only the constant namespaces (`kintone-client.constant.path.*`) are still available from ClojureScript.
-
 - `kintone-client.authentication` : Make Auth object.
 - `kintone-client.connection` : Make connection object.
 - `kintone-client.types` : Type definitions such as response object.
