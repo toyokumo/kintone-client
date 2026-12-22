@@ -200,6 +200,28 @@ You can do insert, update, delete at once with `bulk-request`.
 - update-record-status
 - update-records-status
 
+### Download a large file
+`file-download` reads the whole file into memory before it returns the response,
+even when `:stream` or `:reader` is given as the last argument.
+Give `:lazy-stream` to read the file little by little instead.
+```clojure
+(require '[clojure.java.io :as io])
+
+(let [{:keys [res err]} (async/<!! (record/file-download conn file-key :lazy-stream))]
+  (if err
+    (println "Something bad happened" err)
+    ;; You must close the stream
+    (with-open [in res]
+      (io/copy in (io/file "large-file.zip")))))
+```
+- The stream holds a connection of the pool until it is closed. A stream left open may hold it forever,
+  and requests fail when no connection is left in the pool.
+- Closing the stream halfway receives the rest of the file before it returns.
+- An error response of kintone is returned as `:err` as usual,
+  but a failure while reading the stream, such as a timeout, is thrown as an exception by the stream.
+- When the connection has a `:handler`, the stream is the `:body` of the response it receives.
+  The stream must be closed also when the handler does not return it.
+
 ### url utilities
 ```clojure
 (extract-base-url "https://hoge.cybozu.com/k/12")

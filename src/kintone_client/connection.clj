@@ -4,6 +4,7 @@
    [cheshire.core :as json]
    [clj-http.client :as client]
    [clj-http.conn-mgr :as conn-mgr]
+   [clj-http.util :as http-util]
    [clojure.core.async :as async]
    [clojure.string :as str]
    [kintone-client.constant.path.record :as path.record]
@@ -14,6 +15,7 @@
     ExceptionInfo)
    (java.io
     ByteArrayInputStream
+    IOException
     InputStream)
    (java.lang
     Exception)
@@ -65,8 +67,24 @@
     :else
     err))
 
+(defn- close-body
+  "Closes the body when it is a stream, so that it does not hold a connection."
+  [{:keys [body]}]
+  (when (instance? InputStream body)
+    (try
+      (.close ^InputStream body)
+      (catch IOException _ nil))))
+
 (defn- ->response [handler res]
-  (t/->KintoneResponse (if handler (handler res) (:body res)) nil))
+  (t/->KintoneResponse (if handler
+                         (try
+                           (handler res)
+                           (catch Throwable e
+                             ;; Nobody else can close the body any more.
+                             (close-body res)
+                             (throw e)))
+                         (:body res))
+                       nil))
 
 (defn- ->error-response [error-handler err]
   (t/->KintoneResponse nil (if error-handler (error-handler err) (format-err err))))
@@ -220,16 +238,37 @@
 (defn- post-as-get [req]
   (assoc-in req [:headers "X-HTTP-Method-Override"] "GET"))
 
-(defn- post-blob
+(defn- post-buffered
   "The whole body is read before the connection goes back to the pool,
   so a stream or a reader never holds a connection.
   It also lets a JSON error response be read as bytes."
   [url req]
-  (if (#{:stream :reader} (:as req))
-    (let [res (client/post url (assoc req :as :byte-array))]
-      (if-let [body (:body res)]
-        (client/coerce-response-body req (assoc res :body (ByteArrayInputStream. body)))
-        res))
+  (let [res (client/post url (assoc req :as :byte-array))]
+    (if-let [body (:body res)]
+      (client/coerce-response-body req (assoc res :body (ByteArrayInputStream. body)))
+      res)))
+
+(defn- post-lazy-stream
+  "The body is a stream that reads from the connection,
+  which goes back to the pool when the stream is closed.
+  The body of an error response is read completely here,
+  because the caller gets no stream to close."
+  [url req]
+  (try
+    (client/post url (assoc req :as :stream))
+    (catch ExceptionInfo e
+      (let [{:keys [body] :as data} (ex-data e)]
+        (throw (if (instance? InputStream body)
+                 (ex-info (ex-message e)
+                          ;; This closes the stream too.
+                          (assoc data :body (http-util/force-byte-array body))
+                          e)
+                 e))))))
+
+(defn- post-blob [url req]
+  (case (:as req)
+    (:stream :reader) (post-buffered url req)
+    :lazy-stream (post-lazy-stream url req)
     (client/post url req)))
 
 (defrecord Connection
