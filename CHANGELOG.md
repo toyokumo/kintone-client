@@ -15,6 +15,19 @@
     - `kintone-client.record/file-upload` ignores a `Content-Type` header given by `:headers` of the connection,
       which used to break the multipart request.
   - `cheshire` 5.13.0 -> 6.2.1
+- Requests are sent with blocking I/O on `clojure.core.async/io-thread` (a virtual thread on Java 21 or later)
+  instead of the non-blocking client of clj-http. Functions and their return values are unchanged.
+  - Connections to kintone are kept alive and reused through a connection pool shared by all `Connection` objects.
+    You get this without any change. A connection is reused only for the same domain,
+    and idle connections are closed after 60 seconds.
+  - Add the `:connection-pool` option to `kintone-client.connection/new-connection`.
+    Pass a pool made by the new `kintone-client.connection/make-connection-pool` to use it instead of the shared one,
+    or `false` to open a new connection for every request as before.
+    The `Connection` record has a new `connection-pool` field, so `->Connection` takes one more positional argument.
+  - The channel returned by every API function is closed after the response is delivered.
+  - `:status-text` of an error that has no HTTP status (`:status -1`) may differ,
+    for example `Read timed out` on a socket timeout.
+  - Java 21 or later is recommended. On older versions every running request uses a platform thread.
 
 ### Breaking
 - Drop ClojureScript support. kintone-client is now a Clojure only library.

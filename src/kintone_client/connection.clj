@@ -3,39 +3,39 @@
   (:require
    [cheshire.core :as json]
    [clj-http.client :as client]
-   [clojure.core.async :refer [chan put! thread]]
+   [clj-http.conn-mgr :as conn-mgr]
+   [clojure.core.async :as async]
    [clojure.string :as str]
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t])
   (:import
    (clojure.lang
     ExceptionInfo)
+   (java.io
+    ByteArrayInputStream)
    (java.lang
     Exception)
+   (java.util.concurrent
+    TimeUnit)
    (org.apache.http.entity.mime
-    HttpMultipartMode)))
+    HttpMultipartMode)
+   (org.apache.http.impl.conn
+    PoolingHttpClientConnectionManager)))
+
+(defn- no-retry
+  "Never retry automatically, so a request is sent to kintone at most once."
+  [_ex _count _context]
+  false)
 
 (def ^:dynamic ^:private *default-req*
   "Default request parameters."
   {:accept :json
    :content-type :json
-   :async? true
    :as :json
    :coerce :unexceptional
+   :retry-handler no-retry
    :connection-timeout (* 1000 10)
    :socket-timeout (* 1000 30)})
-
-(defn- default-handler [channel res]
-  (put! channel (t/->KintoneResponse (:body res) nil)))
-
-(defn- wrap-handler [handler channel]
-  (fn [res]
-    (put! channel (t/->KintoneResponse (handler res) nil))))
-
-(defn- ->handler [handler channel]
-  (if handler
-    (wrap-handler handler channel)
-    (partial default-handler channel)))
 
 (defn- format-err [err]
   (cond
@@ -58,17 +58,85 @@
     :else
     err))
 
-(defn- default-err-handler [channel err]
-  (put! channel (t/->KintoneResponse nil (format-err err))))
+(defn- ->response [handler res]
+  (t/->KintoneResponse (if handler (handler res) (:body res)) nil))
 
-(defn- wrap-error-handler [error-handler channel]
-  (fn [err]
-    (put! channel (t/->KintoneResponse nil (error-handler err)))))
+(defn- ->error-response [error-handler err]
+  (t/->KintoneResponse nil (if error-handler (error-handler err) (format-err err))))
 
-(defn- ->error-handler [error-handler channel]
-  (if error-handler
-    (wrap-error-handler error-handler channel)
-    (partial default-err-handler channel)))
+(def ^:private idle-timeout-seconds
+  "kintone closes a connection that has been idle for a little over a minute,
+  so idle connections are dropped before that."
+  60)
+
+(defn make-connection-pool
+  "Makes a connection pool to pass to new-connection as :connection-pool.
+  Use this when the pool shared by default does not fit, for example to give
+  some connection objects a pool of their own or to use a client certificate.
+
+  opts is a map of the options of clj-http.conn-mgr/make-reusable-conn-manager.
+  They are all optional. The following have a default value suited to kintone.
+
+  :timeout - Lifetime of a connection.
+             integer, seconds
+             default 300
+
+  :default-per-route - Max connections per domain.
+                       kintone accepts up to 100 concurrent requests per domain,
+                       so the default never makes a request wait below that limit.
+                       integer
+                       default 100
+
+  :threads - Max connections in total. Despite its name, this is not a number of
+             threads: the pool starts no thread.
+             integer
+             default 1000
+
+  A connection is reused only for the same domain, and is closed
+  when it has been idle for 60 seconds.
+  The pool has no thread of its own. Call clj-http.conn-mgr/shutdown-manager
+  to close its connections when it is no longer used."
+  (^PoolingHttpClientConnectionManager []
+   (make-connection-pool {}))
+  (^PoolingHttpClientConnectionManager [opts]
+   (conn-mgr/make-reusable-conn-manager
+    (merge {:timeout 300
+            :default-per-route 100
+            :threads 1000}
+           opts))))
+
+(defonce ^{:private true
+           :doc "The connection pool shared by all connections. It is created on first use,
+  and never when every connection is given its own pool or none.
+  It has no thread of its own and lives as long as the process,
+  so it is never shut down."}
+  default-pool
+  (delay (make-connection-pool)))
+
+(defn- pool-of
+  "Returns the pool a connection sends requests through, or nil when it uses none."
+  ^PoolingHttpClientConnectionManager [{:keys [connection-pool]}]
+  (cond
+    (false? connection-pool) nil
+    (nil? connection-pool) @default-pool
+    :else connection-pool))
+
+(defn- send-request
+  "Sends a blocking request on an I/O thread (a virtual thread on Java 21+).
+  Returns a channel that receives a KintoneResponse and then closes."
+  [{:keys [handler error-handler] :as conn} f url req]
+  (let [pool (pool-of conn)]
+    (async/io-thread
+     (try
+       (when pool
+         ;; The pool closes an idle connection only when it is asked to.
+         ;; Without this, connections to domains that are not requested again stay open.
+         (.closeIdleConnections pool idle-timeout-seconds TimeUnit/SECONDS))
+       ;; clj-http throws an exception when the status is 400 or above.
+       (->response handler (f url (cond-> req
+                                    pool (assoc :connection-manager pool))))
+       (catch Exception e
+         (->error-response error-handler e))))))
 
 (defn- build-req
   [{:keys [auth connection-timeout socket-timeout headers]} req]
@@ -88,11 +156,20 @@
 (defn- post-as-get [req]
   (assoc-in req [:headers "X-HTTP-Method-Override"] "GET"))
 
+(defn- post-blob
+  "The whole body is read before the connection goes back to the pool,
+  so a stream never holds a connection."
+  [url req]
+  (if (= :stream (:as req))
+    (update (client/post url (assoc req :as :byte-array))
+            :body #(some-> ^bytes % ByteArrayInputStream.))
+    (client/post url req)))
+
 (defrecord Connection
   [auth domain guest-space-id
    handler error-handler
    connection-timeout socket-timeout
-   headers]
+   headers connection-pool]
   pt/IRequest
   (-path [_ path]
     (if guest-space-id
@@ -107,50 +184,26 @@
     ;; User API does not support 'post-as-get' request.
     (if (str/includes? url "/k/")
       (pt/-post this url (post-as-get req))
-      (let [c (chan)
-            req (build-get-req this req)]
-        (client/get url req (->handler handler c) (->error-handler error-handler c))
-        c)))
+      (send-request this client/get url (build-get-req this req))))
   (-post [this url req]
-    (let [c (chan)
-          req (build-req this req)]
-      (client/post url req (->handler handler c) (->error-handler error-handler c))
-      c))
+    (send-request this client/post url (build-req this req)))
   (-put [this url req]
-    (let [c (chan)
-          req (build-req this req)]
-      (client/put url req (->handler handler c) (->error-handler error-handler c))
-      c))
+    (send-request this client/put url (build-req this req)))
   (-delete [this url req]
-    (let [c (chan)
-          req (build-req this req)]
-      (client/delete url req (->handler handler c) (->error-handler error-handler c))
-      c))
+    (send-request this client/delete url (build-req this req)))
   (-get-blob [this url req]
-    (let [c (chan)
-          req (post-as-get req)
+    (let [req (post-as-get req)
           req (-> (build-req this req)
                   (dissoc :accept :coerce)
                   (assoc :as (or (:as req) :byte-array)))]
-      (client/post url req (->handler handler c) (->error-handler error-handler c))
-      c))
+      (send-request this post-blob url req)))
   (-multipart-post [this url req]
-    (let [c (chan)
-          req (-> (build-req this req)
-                  (dissoc :content-type :async?)
+    (let [req (-> (build-req this req)
+                  (dissoc :content-type)
                   (assoc :multipart-mode HttpMultipartMode/BROWSER_COMPATIBLE)
                   (assoc :multipart-charset "UTF-8")
                   (assoc :multipart (:multipart req)))]
-      (thread
-        (let [handler (->handler handler c)
-              error-handler (->error-handler error-handler c)]
-          (try
-            (handler (client/post url req))
-            (catch ExceptionInfo e
-              (error-handler e))
-            (catch Exception e
-              (error-handler e)))))
-      c)))
+      (send-request this client/post url req))))
 
 (defn new-connection
   "Make a new connection object.
@@ -189,12 +242,23 @@
                     integer, milliseconds
                     optional, default 30s
 
-  :headers - map, optional"
+  :headers - map, optional
+
+  :connection-pool - Connections to kintone are kept alive and reused
+                     through a pool shared by all connection objects.
+                     Pass a pool made by make-connection-pool to use it instead,
+                     or false to open a new connection for every request.
+                     optional, default the shared pool"
   [{:keys [auth domain guest-space-id
            handler error-handler
            connection-timeout socket-timeout
-           headers]}]
+           headers connection-pool]}]
+  (when-not (or (nil? connection-pool)
+                (false? connection-pool)
+                (instance? PoolingHttpClientConnectionManager connection-pool))
+    (throw (IllegalArgumentException.
+            ":connection-pool must be a pool made by make-connection-pool or false")))
   (->Connection auth domain guest-space-id
                 handler error-handler
                 connection-timeout socket-timeout
-                headers))
+                headers connection-pool))
