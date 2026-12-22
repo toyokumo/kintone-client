@@ -39,22 +39,10 @@ jobs:
         with:
           lein: '2.11.2'
 
-      - uses: pnpm/action-setup@v2
-        name: Install pnpm
-        id: pnpm-install
-        with:
-          version: 9
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '18.16.1'
-          cache: pnpm
-
       - name: Show versions
         run: |
           java -version
           lein version
-          pnpm -v
 
       - name: Cache dependencies
         uses: actions/cache@v4
@@ -65,8 +53,6 @@ jobs:
           key: clj-cache-test-${{ hashFiles('project.clj') }}
           restore-keys: |
             clj-cache-test-
-
-      - run: pnpm i --frozen-lockfile
 
       - name: Run tests
         run: make test

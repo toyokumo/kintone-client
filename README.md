@@ -1,6 +1,6 @@
 # kintone-client
 
-A [kintone](https://www.kintone.com) client for Clojure and ClojureScript.
+A [kintone](https://www.kintone.com) client for Clojure.
 
 [![CircleCI](https://circleci.com/gh/toyokumo/kintone-client.svg?style=svg)](https://circleci.com/gh/toyokumo/kintone-client)
 [![cljdoc badge](https://cljdoc.org/badge/toyokumo/kintone-client)](https://cljdoc.org/d/toyokumo/kintone-client/CURRENT)
@@ -8,12 +8,15 @@ A [kintone](https://www.kintone.com) client for Clojure and ClojureScript.
 
 ## Overview
 
-The SDK provides an easy way to use kintone API from Clojure or ClojureScript.
+The SDK provides an easy way to use kintone API from Clojure.
 
-Every API run asynchronously to use [clj-http](https://github.com/dakrone/clj-http) for Clojure
-, [cljs-ajax](https://github.com/JulianBirch/cljs-ajax) for ClojureScript and
+Every API run asynchronously to use [clj-http](https://github.com/dakrone/clj-http) and
 [core.async](https://github.com/clojure/core.async).
 They return a channel of core.async.
+
+> **Note**
+> ClojureScript support was removed after 0.6.3. Use 0.6.3 or earlier if you need it.
+> Only the constant namespaces (`kintone-client.constant.path.*`) are still available from ClojureScript.
 
 - `kintone-client.authentication` : Make Auth object.
 - `kintone-client.connection` : Make connection object.
@@ -34,9 +37,6 @@ Follow bellow the steps.
 ### Make `Auth` object
 
 `Auth` object is used in order to make `Connection` object.
-
-This step is not necessary in case that you run JavaScript(ClojureScript)
-on kintone as customize script for kintone app or portal.
 
 ```clojure
 (require '[kintone-client.authentication :as auth])
@@ -76,9 +76,6 @@ on kintone as customize script for kintone app or portal.
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"
                       :guest-space-id 1})
-
-;; It is only accepted on ClojureScript that there is no auth.
-(conn/new-connection {:domain "sample.cybozu.com"})
 ```
 
 ### Call API
@@ -89,8 +86,6 @@ You should use `Connection` object as the first argument on every API call.
 (require '[kintone-client.authentication :as auth])
 (require '[kintone-client.connection :as conn])
 (require '[kintone-client.record :as record])
-
-;; Clojure
 (require '[clojure.core.async :refer [<!!]])
 
 (def conn (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
@@ -107,24 +102,7 @@ You should use `Connection` object as the first argument on every API call.
 ;; success => {:record {:$id {:type "__ID__", :value "1"} ...}
 ;; fail => {:status 404
 ;;          :status-text "Not Found"
-;;          :failure :error
 ;;          :response {:code "GAIA_RE01" ...}}
-
-
-;; ClojureScript
-(require '[cljs.core.async :refer [<!] :refer-macros [go]])
-
-;; If you do not pass the domain string, (.-hostname js/location) will be used.
-(def conn (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})}))
-
-;; Call in go block to handle response
-(go
-  (let [app 1111
-        id 1
-        res (<! (record/get-record conn app id))]
-    (if (:err res)
-      (:err res)
-      (:res res))))
 ```
 
 ### bulk request
@@ -206,7 +184,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-For src/kintone_client/url.cljc and test/kintone_client/url_test.cljc:
+For src/kintone_client/url.clj and test/kintone_client/url_test.clj:
 
 ```
 MIT License

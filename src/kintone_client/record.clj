@@ -1,7 +1,6 @@
 (ns kintone-client.record
   (:require
-   #?(:clj [clojure.core.async :refer [go go-loop <!]]
-      :cljs [cljs.core.async :refer [<!] :refer-macros [go go-loop]])
+   [clojure.core.async :refer [go go-loop <!]]
    [kintone-client.constant.path.record :as path]
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t]))
@@ -368,8 +367,7 @@
 
 (defn- get-id-from-record [record]
   (when-let [sid (get-in record [:$id :value])]
-    #?(:clj (Long/parseLong sid)
-       :cljs (js/parseInt sid 10))))
+    (Long/parseLong sid)))
 
 (defn delete-all-records-by-query
   "Deletes all records in an app by query string.
@@ -596,23 +594,11 @@
   To upload the file to an Attachment field,
   the file key is used with the Add Record or Update Record API.
 
-  file - (Clojure) File
-         (ClojureScript) File object
-
-  filename - The filename you want to set to
-             string, Only for ClojureScript"
-  #?(:clj
-     ([conn file]
-      (let [url (pt/-url conn path/file)
-            multipart [{:name "file" :content file}]]
-        (pt/-multipart-post conn url {:multipart multipart})))
-
-     :cljs
-     ([conn file filename]
-      (let [url (pt/-url conn path/file)
-            multipart (doto (js/FormData.)
-                        (.append "file" file filename))]
-        (pt/-multipart-post conn url {:multipart multipart})))))
+  file - File"
+  [conn file]
+  (let [url (pt/-url conn path/file)
+        multipart [{:name "file" :content file}]]
+    (pt/-multipart-post conn url {:multipart multipart})))
 
 (defn file-download
   "Download a file from an attachment field in an app.
@@ -622,7 +608,7 @@
              So the file-key is different from that
              obtained from the response when using the Upload File API.
 
-  as - (Only Clojure) A keyword that is used for output coercion.
+  as - A keyword that is used for output coercion.
        default :byte-array
        See clj-http document for detail."
   ([conn file-key]
@@ -630,11 +616,10 @@
          params {:fileKey file-key}]
      (pt/-get-blob conn url {:params params})))
 
-  #?(:clj
-     ([conn file-key as]
-      (let [url (pt/-url conn path/file)
-            params {:fileKey file-key}]
-        (pt/-get-blob conn url {:params params :as as})))))
+  ([conn file-key as]
+   (let [url (pt/-url conn path/file)
+         params {:fileKey file-key}]
+     (pt/-get-blob conn url {:params params :as as}))))
 
 (defn bulk-request
   "Runs multiple API requests to multiple apps in one go.
