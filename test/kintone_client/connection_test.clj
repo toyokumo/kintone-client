@@ -116,6 +116,7 @@
                  :coerce :unexceptional
                  :retry-handler no-retry
                  :connection-timeout 10000
+                 :connection-request-timeout 10000
                  :socket-timeout 30000
                  :form-params {:id 1}}
                 nil)
@@ -131,6 +132,7 @@
                  :coerce :unexceptional
                  :retry-handler no-retry
                  :connection-timeout 10000
+                 :connection-request-timeout 10000
                  :socket-timeout 30000
                  :query-params {:id 1}}
                 nil)
@@ -148,6 +150,7 @@
                         :coerce :unexceptional
                         :retry-handler no-retry
                         :connection-timeout 10000
+                        :connection-request-timeout 10000
                         :socket-timeout 30000
                         :form-params {:id 1}}}
                 nil)
@@ -165,6 +168,7 @@
                         :coerce :unexceptional
                         :retry-handler no-retry
                         :connection-timeout 10000
+                        :connection-request-timeout 10000
                         :socket-timeout 30000
                         :query-params {:id 1}}}
                 nil)
@@ -290,6 +294,7 @@
                :coerce :unexceptional
                :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
@@ -371,6 +376,7 @@
                :coerce :unexceptional
                :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
@@ -452,6 +458,7 @@
                :coerce :unexceptional
                :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
@@ -531,6 +538,7 @@
                :content-type :json
                :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}
                :as :byte-array}
@@ -543,6 +551,7 @@
                :content-type :json
                :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}
                :as :auto}
@@ -625,6 +634,7 @@
                :coerce :unexceptional
                :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :multipart [{:id 1}]
                :multipart-charset "UTF-8"
@@ -752,6 +762,17 @@
         (is (= 20 (.getMaxTotal pool)))
         (finally
           (conn-mgr/shutdown-manager pool))))))
+
+(deftest connection-timeout-test
+  (with-redefs [client/post (fn [_url req]
+                              {:body (select-keys req [:connection-timeout :connection-request-timeout])})]
+    (testing "Waiting for a connection from the pool is limited by default"
+      (is (= {:connection-timeout 10000 :connection-request-timeout 10000}
+             (:res (async/<!! (pt/-post conn url {}))))))
+
+    (testing ":connection-timeout applies to both"
+      (is (= {:connection-timeout 500 :connection-request-timeout 500}
+             (:res (async/<!! (pt/-post (assoc conn :connection-timeout 500) url {}))))))))
 
 (deftest channel-test
   (with-redefs [client/post (fn [_url req]
