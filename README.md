@@ -253,7 +253,7 @@ on the `main` branch from GitHub Actions. It does the following.
 
 1. Deploys the jar to Clojars. The version is `0.7.<the number of commits>` (see `build.edn`).
 1. Creates a tag and a GitHub release of the version.
-1. Opens a pull request which adds the version heading to `CHANGELOG.md`.
+1. Opens and merges a pull request which adds the version heading to `CHANGELOG.md`.
 
 ## Note
 - kintone-client doesn't convert a camelCase keyword (in kintone REST api response map) into kebab-case.

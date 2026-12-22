@@ -11,19 +11,19 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # build.edn uses the number of commits as a part of the version
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: '25'
           java-package: jdk
           architecture: x64
 
-      - uses: DeLaGuardo/setup-clojure@master
+      - uses: DeLaGuardo/setup-clojure@13.8.0
         with:
           cli: '1.12.8.1686'
 
@@ -33,7 +33,7 @@ jobs:
           clojure --version
 
       - name: Cache dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2
           key: clj-cache-release-${{ hashFiles('deps.edn') }}
@@ -60,8 +60,9 @@ jobs:
           generateReleaseNotes: true
 
       # The main branch accepts changes only through pull requests,
-      # so open a pull request instead of pushing to it directly.
-      - name: Open a pull request to update documents
+      # so open a pull request and merge it instead of pushing to it directly.
+      # If the merge fails, the release itself is done. Merge the pull request by hand.
+      - name: Update documents through a pull request
         run: |
           clojure -T:build update-documents
           git diff
@@ -69,8 +70,8 @@ jobs:
             exit 0
           fi
           branch="update-for-release-${VERSION}"
-          git config user.email "github-actions@example.com"
-          git config user.name "github-actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
           git switch -c "${branch}"
           git commit -am "Update for release ${VERSION}"
           git push origin "${branch}"
@@ -79,6 +80,7 @@ jobs:
             --head "${branch}" \
             --title "Update for release ${VERSION}" \
             --body "Update documents for the release of ${VERSION}."
+          gh pr merge "${branch}" --merge
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.deploy.outputs.version }}
