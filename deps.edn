@@ -1,8 +1,8 @@
 {:paths ["src"]
- :deps {org.clojure/clojure {:mvn/version "1.11.2"}
-        org.clojure/core.async {:mvn/version "1.6.681"}
-        clj-http/clj-http {:mvn/version "3.12.3"}
-        cheshire/cheshire {:mvn/version "5.13.0"}}
+ :deps {org.clojure/clojure {:mvn/version "1.12.8"}
+        org.clojure/core.async {:mvn/version "1.9.865"}
+        clj-http/clj-http {:mvn/version "3.13.1"}
+        cheshire/cheshire {:mvn/version "6.2.1"}}
 
  :aliases
  {:dev {:extra-paths ["dev" "test" "dev-resources"]

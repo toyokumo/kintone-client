@@ -4,6 +4,17 @@
 ### Changed
 - Use Clojure CLI (`deps.edn`) and [build.edn](https://github.com/liquidz/build.edn) instead of Leiningen to build and release.
   - The version is now `0.7.<the number of commits>`.
+- Bump dependencies.
+  - `org.clojure/clojure` 1.11.2 -> 1.12.8
+  - `org.clojure/core.async` 1.6.681 -> 1.9.865
+    - `go` blocks no longer run on the fixed thread pool of 8 threads, and the system property
+      `clojure.core.async.pool-size` has no effect any more.
+  - `clj-http` 3.12.3 -> 3.13.1
+    - `kintone-client.record/file-download` with `:auto` as the `as` argument returns parsed XML
+      instead of a string when the content type of the file is `text/xml`.
+    - `kintone-client.record/file-upload` ignores a `Content-Type` header given by `:headers` of the connection,
+      which used to break the multipart request.
+  - `cheshire` 5.13.0 -> 6.2.1
 
 ### Breaking
 - Drop ClojureScript support. kintone-client is now a Clojure only library.
