@@ -1,6 +1,8 @@
 # Change Log
 
 ## Unreleased
+
+## 0.7.264
 ### Added
 - `kintone-client.record/file-download` accepts `:lazy-stream` as the `as` argument.
   It returns an `InputStream` that reads the file from the connection as you read it,
