@@ -9,7 +9,7 @@
    (java.util
     Base64)))
 
-(defn- base64-encode [s]
+(defn- base64-encode [^String s]
   (.encodeToString (Base64/getEncoder) (.getBytes s)))
 
 (defrecord Auth [basic password api-token user-api-token]
