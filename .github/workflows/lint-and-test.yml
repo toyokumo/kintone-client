@@ -6,8 +6,8 @@ jobs:
   clj_style:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: DeLaGuardo/setup-clojure@master
+      - uses: actions/checkout@v7
+      - uses: DeLaGuardo/setup-clojure@13.8.0
         with:
           cljstyle: '0.17.642'
       - run: make format-check
@@ -15,8 +15,8 @@ jobs:
   clj_kondo:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: DeLaGuardo/setup-clojure@master
+      - uses: actions/checkout@v7
+      - uses: DeLaGuardo/setup-clojure@13.8.0
         with:
           clj-kondo: '2026.12.07'
       - run: make lint
@@ -26,16 +26,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: '25'
           java-package: jdk
           architecture: x64
 
-      - uses: DeLaGuardo/setup-clojure@master
+      - uses: DeLaGuardo/setup-clojure@13.8.0
         with:
           cli: '1.12.8.1686'
 
@@ -45,7 +45,7 @@ jobs:
           clojure --version
 
       - name: Cache dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2
           key: clj-cache-test-${{ hashFiles('deps.edn') }}
