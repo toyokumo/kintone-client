@@ -142,8 +142,8 @@ when kintone responds with an HTTP status that the request may succeed after.
 - A file upload from a stream (`InputStream`) is never sent again, even on 429 and 503,
   because the stream cannot be read twice.
 
-It waits 1, 2, 4, 8 and then 10 seconds before sending again,
-so the response can be up to 7 seconds later with `:retry-count 3`.
+It waits 1, 2, 4, 8 and then 10 seconds before sending again, so it waits 7 seconds in total
+with `:retry-count 3`. The time each attempt takes comes on top of that, and the timeouts apply to every attempt.
 
 ```clojure
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
