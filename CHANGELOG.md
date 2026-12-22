@@ -2,13 +2,20 @@
 
 ## Unreleased
 ### Added
+- Add the `:connection-pool` option to `kintone-client.connection/new-connection`
+  and the function `kintone-client.connection/make-connection-pool`.
+  - Connections are reused through a pool shared by all `Connection` objects by default (see Changed).
+  - Pass a pool made by `make-connection-pool` to use it instead of the shared one,
+    or `false` to open a new connection for every request as before.
+- Add the `:connection-request-timeout` option to `kintone-client.connection/new-connection`.
+  It is the time to wait for a connection from the pool when all connections to the domain are in use.
+  The default is 30 seconds.
 - Add the `:retry-count` option to `kintone-client.connection/new-connection`. The default is 0, which sends nothing again.
   - A request is sent again, up to that many times, when kintone responds with 429 (too many concurrent requests) or 503.
     A request that only reads is also sent again on 502 and 504, except getting records by a cursor,
     because every call moves the cursor forward.
   - It waits 1, 2, 4, 8 and then 10 seconds before sending again.
   - A failure without an HTTP status, such as a timeout, and a file upload from a stream are not sent again.
-  - The `Connection` record has a new `retry-count` field, so `->Connection` takes one more positional argument.
 
 ### Changed
 - Use Clojure CLI (`deps.edn`) and [build.edn](https://github.com/liquidz/build.edn) instead of Leiningen to build and release.
@@ -25,17 +32,14 @@
       which used to break the multipart request.
   - `cheshire` 5.13.0 -> 6.2.1
 - Requests are sent with blocking I/O on `clojure.core.async/io-thread` (a virtual thread on Java 21 or later)
-  instead of the non-blocking client of clj-http. Functions and their return values are unchanged.
+  instead of the non-blocking client of clj-http.
+  The API functions and their arguments are unchanged, but the following differs.
   - Connections to kintone are kept alive and reused through a connection pool shared by all `Connection` objects.
-    You get this without any change. A connection is reused only for the same domain,
-    and idle connections are closed after 60 seconds.
-  - Add the `:connection-pool` option to `kintone-client.connection/new-connection`.
-    Pass a pool made by the new `kintone-client.connection/make-connection-pool` to use it instead of the shared one,
-    or `false` to open a new connection for every request as before.
-    The `Connection` record has new `connection-pool` and `connection-request-timeout` fields,
-    so `->Connection` takes two more positional arguments.
-  - A request waits for a connection from the pool for 30 seconds when all connections to the domain are in use,
-    and then fails with `:status -1`. Add the `:connection-request-timeout` option to change it.
+    You get this without any change. A connection is reused only for the same domain.
+    A connection that has not been used for 60 seconds is closed when the next request is sent.
+  - At most 100 requests per domain, and 1000 in total, are sent at the same time through the shared pool.
+    A request over the limit waits for a connection for 30 seconds (`:connection-request-timeout`)
+    and then fails with `:status -1`. Requests used to be all sent at once.
   - The channel returned by every API function is closed after the response is delivered.
   - `:status-text` of an error that has no HTTP status (`:status -1`) may differ,
     for example `Read timed out` on a socket timeout.
@@ -47,10 +51,14 @@
 ### Breaking
 - Drop ClojureScript support. kintone-client is now a Clojure only library.
   - All namespaces except `kintone-client.constant.path.*` are `.clj` files and can no longer be required from ClojureScript.
-  - Remove the `:timeout` option (ClojureScript only) from `kintone-client.connection/new-connection` and the `timeout` field from the `Connection` record. `->Connection` takes one less positional argument.
+  - Remove the `:timeout` option (ClojureScript only) from `kintone-client.connection/new-connection` and the `timeout` field from the `Connection` record.
   - `:domain` is always required for `new-connection`.
   - Remove the zero-arity `kintone-client.authentication/new-auth` and the 3-arity `kintone-client.record/file-upload` that were available only on ClojureScript.
   - `cljs-ajax` and ClojureScript are no longer `provided` dependencies.
+- The positional arguments of `kintone-client.connection/->Connection` changed, because the fields of the `Connection` record changed.
+  `new-connection` is not affected.
+  - Before: `auth domain guest-space-id handler error-handler connection-timeout socket-timeout timeout headers`
+  - Now: `auth domain guest-space-id handler error-handler connection-timeout socket-timeout headers connection-pool connection-request-timeout retry-count`
 
 ## 0.6.3
 ### Added
