@@ -6,6 +6,7 @@
    [clj-http.conn-mgr :as conn-mgr]
    [clojure.core.async :as async]
    [clojure.string :as str]
+   [kintone-client.constant.path.record :as path.record]
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t])
   (:import
@@ -125,10 +126,13 @@
     :else connection-pool))
 
 (defn- read-request?
-  "Whether a request only reads, so sending it twice changes nothing."
-  [f req]
-  (or (= f client/get)
-      (= "GET" (get-in req [:headers "X-HTTP-Method-Override"]))))
+  "Whether a request only reads, so sending it twice changes nothing.
+  Getting records by a cursor is not one: every call moves the cursor forward,
+  so sending it twice would skip records."
+  [f url req]
+  (and (or (= f client/get)
+           (= "GET" (get-in req [:headers "X-HTTP-Method-Override"])))
+       (not (str/ends-with? url path.record/cursor))))
 
 (defn- resendable?
   "A multipart content given as a stream can be read only once."
@@ -161,7 +165,7 @@
         req (cond-> req
               pool (assoc :connection-manager pool))
         retry-count (if (resendable? req) (or retry-count 0) 0)
-        read? (read-request? f req)]
+        read? (read-request? f url req)]
     (async/io-thread
      (try
        (when pool
@@ -303,7 +307,8 @@
 
   :retry-count - How many times a request is sent again when it fails with
                  an HTTP status that it may succeed after: 429 and 503 for
-                 every request, and also 502 and 504 for a request that reads.
+                 every request, and also 502 and 504 for a request that reads,
+                 except getting records by a cursor.
                  The request is sent again after 1, 2, 4, 8 and then 10 seconds.
                  A failure without an HTTP status, such as a timeout, and
                  a file upload from a stream are not sent again.

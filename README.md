@@ -91,7 +91,8 @@ Follow bellow the steps.
 
 ;; Send a request again, up to 3 times, when kintone responds with
 ;; 429 (too many concurrent requests) or 503.
-;; A request that only reads is also sent again on 502 and 504.
+;; A request that only reads is also sent again on 502 and 504,
+;; except getting records by a cursor.
 ;; Nothing is sent again by default
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"

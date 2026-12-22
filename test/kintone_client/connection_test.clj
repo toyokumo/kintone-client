@@ -863,6 +863,18 @@
             (is (nil? (:err (async/<!! (pt/-get-blob conn url {})))))
             (is (= 3 @calls)))))
 
+      (testing "Getting records by a cursor is not sent again on 502 and 504, but is on 429 and 503"
+        (let [cursor-url (pt/-url conn "/v1/records/cursor.json")]
+          (doseq [status [502 504]]
+            (let [[f calls] (failing [status])]
+              (with-redefs [client/post f]
+                (is (= status (:status (:err (async/<!! (pt/-get conn cursor-url {})))))))
+              (is (= 1 @calls))))
+          (let [[f calls] (failing [429 503])]
+            (with-redefs [client/post f]
+              (is (nil? (:err (async/<!! (pt/-get conn cursor-url {}))))))
+            (is (= 3 @calls)))))
+
       (testing "A request that writes is not sent again on 502 and 504"
         (doseq [status [502 504]
                 [redef send] [[#'client/post pt/-post]
