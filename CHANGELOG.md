@@ -1,6 +1,8 @@
 # Change Log
 
 ## Unreleased
+
+## 0.7.256
 ### Added
 - Add the `:connection-pool` option to `kintone-client.connection/new-connection`
   and the functions `make-connection-pool` and `close-connection-pool` of `kintone-client.connection`.
