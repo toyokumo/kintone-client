@@ -10,4 +10,4 @@
          :functions {:enabled? false}
          :types {:enabled? false}
          :namespaces {:indent-size 1}}
- :files {:ignore #{"out" "target"}}}
+ :files {:ignore #{"out" "target" ".clj-kondo"}}}
