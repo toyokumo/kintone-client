@@ -35,6 +35,8 @@
    :coerce :unexceptional
    :retry-handler no-retry
    :connection-timeout (* 1000 10)
+   ;; The time to wait for a connection from the pool when all of them are in use.
+   :connection-request-timeout (* 1000 10)
    :socket-timeout (* 1000 30)})
 
 (defn- format-err [err]
@@ -146,7 +148,8 @@
                  :headers (merge (pt/-header auth)
                                  headers
                                  (:headers req)))
-    connection-timeout (assoc :connection-timeout connection-timeout)
+    connection-timeout (assoc :connection-timeout connection-timeout
+                              :connection-request-timeout connection-timeout)
     socket-timeout (assoc :socket-timeout socket-timeout)
     (:params req) (assoc :form-params (:params req))))
 
@@ -238,7 +241,9 @@
   See: https://github.com/dakrone/clj-http
 
   :connection-timeout - The time to wait for establishing
-                        the connection with the remote host.
+                        the connection with the remote host,
+                        and for a connection from the pool
+                        when all of them are in use.
                         integer, milliseconds
                         optional, default 10s
 
