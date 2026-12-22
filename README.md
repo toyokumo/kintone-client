@@ -76,7 +76,21 @@ Follow bellow the steps.
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"
                       :guest-space-id 1})
+
+;; Connections to kintone are kept alive and reused through a shared pool by default.
+;; Use your own pool instead. The options are optional
+(def pool (conn/make-connection-pool {:default-per-route 10}))
+(conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
+                      :domain "sample.kintone.com"
+                      :connection-pool pool})
+
+;; Or open a new connection for every request
+(conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
+                      :domain "sample.kintone.com"
+                      :connection-pool false})
 ```
+
+Requests run on virtual threads, so Java 21 or later is recommended.
 
 ### Call API
 

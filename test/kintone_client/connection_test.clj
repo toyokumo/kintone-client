@@ -1,10 +1,11 @@
 (ns kintone-client.connection-test
   (:require
    [clj-http.client :as client]
+   [clj-http.conn-mgr :as conn-mgr]
    [clojure.core.async :refer [<!!]]
    [clojure.test :refer [deftest is testing]]
    [kintone-client.authentication :as auth]
-   [kintone-client.connection :refer [new-connection]]
+   [kintone-client.connection :refer [make-connection-pool new-connection]]
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t])
   (:import
@@ -14,6 +15,9 @@
 (def ^:private auth
   (auth/new-auth {:api-token "TestApiToken"}))
 
+(def ^:private no-retry
+  @#'kintone-client.connection/no-retry)
+
 (deftest new-connection-test
   (is (= {:auth auth
           :domain "sample.kintone.com"
@@ -22,7 +26,9 @@
           :error-handler nil
           :connection-timeout nil
           :socket-timeout nil
-          :headers nil}
+          :headers nil
+          :connection-pool nil
+          :connection-request-timeout nil}
          (into {} (new-connection {:auth auth
                                    :domain "sample.kintone.com"}))))
 
@@ -33,7 +39,9 @@
           :error-handler prn
           :connection-timeout nil
           :socket-timeout nil
-          :headers nil}
+          :headers nil
+          :connection-pool nil
+          :connection-request-timeout nil}
          (into {} (new-connection {:auth auth
                                    :domain "sample.kintone.com"
                                    :handler println
@@ -82,8 +90,11 @@
       "In guest space"))
 
 (def ^:private conn
+  ;; Without the pool, a request map has no :connection-manager
+  ;; and can be compared as a value.
   (new-connection {:auth auth
-                   :domain "sample.kintone.com"}))
+                   :domain "sample.kintone.com"
+                   :connection-pool false}))
 
 (def ^:private url
   (pt/-url conn "/mypath"))
@@ -94,49 +105,52 @@
 (deftest -get-test
   (testing "Positive"
     (testing "default-handler"
-      (with-redefs [client/post (fn [_url req h _eh]
-                                  (h {:body req}))]
+      (with-redefs [client/post (fn [_url req]
+                                  {:body req})]
         (is (= (t/->KintoneResponse
                 {:headers {"X-Cybozu-API-Token" "TestApiToken"
                            "X-HTTP-Method-Override" "GET"}
                  :accept :json
                  :content-type :json
                  :as :json
-                 :async? true
                  :coerce :unexceptional
+                 :retry-handler no-retry
                  :connection-timeout 10000
+                 :connection-request-timeout 10000
                  :socket-timeout 30000
                  :form-params {:id 1}}
                 nil)
                (<!! (pt/-get conn url {:params {:id 1}}))))))
 
     (testing "default-handler-user-api"
-      (with-redefs [client/get (fn [_url req h _eh]
-                                 (h {:body req}))]
+      (with-redefs [client/get (fn [_url req]
+                                 {:body req})]
         (is (= (t/->KintoneResponse
                 {:headers {"X-Cybozu-API-Token" "TestApiToken"}
                  :accept :json
                  :as :json
-                 :async? true
                  :coerce :unexceptional
+                 :retry-handler no-retry
                  :connection-timeout 10000
+                 :connection-request-timeout 10000
                  :socket-timeout 30000
                  :query-params {:id 1}}
                 nil)
                (<!! (pt/-get conn user-api-url {:params {:id 1}}))))))
 
     (testing "custom handler"
-      (with-redefs [client/post (fn [_url req h _eh]
-                                  (h {:body req}))]
+      (with-redefs [client/post (fn [_url req]
+                                  {:body req})]
         (is (= (t/->KintoneResponse
                 {:body {:headers {"X-Cybozu-API-Token" "TestApiToken"
                                   "X-HTTP-Method-Override" "GET"}
                         :accept :json
                         :content-type :json
                         :as :json
-                        :async? true
                         :coerce :unexceptional
+                        :retry-handler no-retry
                         :connection-timeout 10000
+                        :connection-request-timeout 10000
                         :socket-timeout 30000
                         :form-params {:id 1}}}
                 nil)
@@ -145,15 +159,16 @@
                              {:params {:id 1}}))))))
 
     (testing "custom handler user api"
-      (with-redefs [client/get (fn [_url req h _eh]
-                                 (h {:body req}))]
+      (with-redefs [client/get (fn [_url req]
+                                 {:body req})]
         (is (= (t/->KintoneResponse
                 {:body {:headers {"X-Cybozu-API-Token" "TestApiToken"}
                         :accept :json
                         :as :json
-                        :async? true
                         :coerce :unexceptional
+                        :retry-handler no-retry
                         :connection-timeout 10000
+                        :connection-request-timeout 10000
                         :socket-timeout 30000
                         :query-params {:id 1}}}
                 nil)
@@ -165,11 +180,11 @@
     (testing "ExceptionInfo"
       (testing "JSON response"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -179,11 +194,11 @@
 
       (testing "JSON response user api"
         (with-redefs [client/get
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -193,11 +208,11 @@
 
       (testing "HTML response"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "text/html; charset=utf-8"}
-                                      :body "<!DOCTYPE html><html></html>"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "text/html; charset=utf-8"}
+                                         :body "<!DOCTYPE html><html></html>"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -207,11 +222,11 @@
 
       (testing "HTML response user api"
         (with-redefs [client/get
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "text/html; charset=utf-8"}
-                                      :body "<!DOCTYPE html><html></html>"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "text/html; charset=utf-8"}
+                                         :body "<!DOCTYPE html><html></html>"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -221,11 +236,11 @@
 
       (testing "custom error-handler"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
@@ -235,11 +250,11 @@
 
       (testing "custom error-handler user api"
         (with-redefs [client/get
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
@@ -249,8 +264,8 @@
 
     (testing "Exception"
       (with-redefs [client/post
-                    (fn [_url _req _h eh]
-                      (eh (Exception. "Test error")))]
+                    (fn [_url _req]
+                      (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
               (:err (<!! (pt/-get conn url {:params {:id 1}})))]
           (is (= status -1))
@@ -259,8 +274,8 @@
 
     (testing "Exception user api"
       (with-redefs [client/get
-                    (fn [_url _req _h eh]
-                      (eh (Exception. "Test error")))]
+                    (fn [_url _req]
+                      (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
               (:err (<!! (pt/-get conn user-api-url {:params {:id 1}})))]
           (is (= status -1))
@@ -269,24 +284,25 @@
 
 (deftest -post-test
   (testing "Positive"
-    (with-redefs [client/post (fn [_url req h _eh]
-                                (h {:body req}))]
+    (with-redefs [client/post (fn [_url req]
+                                {:body req})]
       (is (= (t/->KintoneResponse
               {:headers {"X-Cybozu-API-Token" "TestApiToken"}
                :accept :json
                :content-type :json
                :as :json
-               :async? true
                :coerce :unexceptional
+               :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
              (<!! (pt/-post conn url {:params {:id 1}}))))))
 
   (testing "Positive but custom handler"
-    (with-redefs [client/post (fn [_url req h _eh]
-                                (h {:body req}))]
+    (with-redefs [client/post (fn [_url req]
+                                {:body req})]
       (is (= (t/->KintoneResponse
               {:id 1}
               nil)
@@ -298,11 +314,11 @@
     (testing "ExceptionInfo"
       (testing "JSON response"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -312,11 +328,11 @@
 
       (testing "HTML response"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "text/html; charset=utf-8"}
-                                      :body "<!DOCTYPE html><html></html>"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "text/html; charset=utf-8"}
+                                         :body "<!DOCTYPE html><html></html>"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -326,11 +342,11 @@
 
       (testing "custom error-handler"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "text/html; charset=utf-8"}
-                                      :body "<!DOCTYPE html><html></html>"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "text/html; charset=utf-8"}
+                                         :body "<!DOCTYPE html><html></html>"})))]
           (is (= (t/->KintoneResponse
                   nil
                   "<!DOCTYPE html><html></html>")
@@ -340,8 +356,8 @@
 
     (testing "Exception"
       (with-redefs [client/post
-                    (fn [_url _req _h eh]
-                      (eh (Exception. "Test error")))]
+                    (fn [_url _req]
+                      (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
               (:err (<!! (pt/-post conn url {:params {:id 1}})))]
           (is (= status -1))
@@ -350,24 +366,25 @@
 
 (deftest -put-test
   (testing "Positive"
-    (with-redefs [client/put (fn [_url req h _eh]
-                               (h {:body req}))]
+    (with-redefs [client/put (fn [_url req]
+                               {:body req})]
       (is (= (t/->KintoneResponse
               {:headers {"X-Cybozu-API-Token" "TestApiToken"}
                :accept :json
                :content-type :json
                :as :json
-               :async? true
                :coerce :unexceptional
+               :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
              (<!! (pt/-put conn url {:params {:id 1}}))))))
 
   (testing "Positive but custom handler"
-    (with-redefs [client/put (fn [_url req h _eh]
-                               (h {:body req}))]
+    (with-redefs [client/put (fn [_url req]
+                               {:body req})]
       (is (= (t/->KintoneResponse
               {:id 1}
               nil)
@@ -379,11 +396,11 @@
     (testing "ExceptionInfo"
       (testing "JSON response"
         (with-redefs [client/put
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -393,11 +410,11 @@
 
       (testing "HTML response"
         (with-redefs [client/put
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "text/html; charset=utf-8"}
-                                      :body "<!DOCTYPE html><html></html>"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "text/html; charset=utf-8"}
+                                         :body "<!DOCTYPE html><html></html>"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -407,11 +424,11 @@
 
       (testing "custom error-handler"
         (with-redefs [client/put
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
@@ -421,8 +438,8 @@
 
     (testing "Exception"
       (with-redefs [client/put
-                    (fn [_url _req _h eh]
-                      (eh (Exception. "Test error")))]
+                    (fn [_url _req]
+                      (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
               (:err (<!! (pt/-put conn url {:params {:id 1}})))]
           (is (= status -1))
@@ -431,24 +448,25 @@
 
 (deftest -delete-test
   (testing "Positive"
-    (with-redefs [client/delete (fn [_url req h _eh]
-                                  (h {:body req}))]
+    (with-redefs [client/delete (fn [_url req]
+                                  {:body req})]
       (is (= (t/->KintoneResponse
               {:headers {"X-Cybozu-API-Token" "TestApiToken"}
                :accept :json
                :content-type :json
                :as :json
-               :async? true
                :coerce :unexceptional
+               :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}}
               nil)
              (<!! (pt/-delete conn url {:params {:id 1}}))))))
 
   (testing "Positive but custom handler"
-    (with-redefs [client/delete (fn [_url req h _eh]
-                                  (h {:body req}))]
+    (with-redefs [client/delete (fn [_url req]
+                                  {:body req})]
       (is (= (t/->KintoneResponse
               {:id 1}
               nil)
@@ -460,11 +478,11 @@
     (testing "ExceptionInfo"
       (testing "JSON response"
         (with-redefs [client/delete
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -474,11 +492,11 @@
 
       (testing "HTML response"
         (with-redefs [client/delete
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "text/html; charset=utf-8"}
-                                      :body "<!DOCTYPE html><html></html>"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "text/html; charset=utf-8"}
+                                         :body "<!DOCTYPE html><html></html>"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -488,11 +506,11 @@
 
       (testing "custom error-handler"
         (with-redefs [client/delete
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
@@ -502,8 +520,8 @@
 
     (testing "Exception"
       (with-redefs [client/delete
-                    (fn [_url _req _h eh]
-                      (eh (Exception. "Test error")))]
+                    (fn [_url _req]
+                      (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
               (:err (<!! (pt/-delete conn url {:params {:id 1}})))]
           (is (= status -1))
@@ -512,14 +530,15 @@
 
 (deftest -get-blob-test
   (testing "Positive"
-    (with-redefs [client/post (fn [_url req h _eh]
-                                (h {:body req}))]
+    (with-redefs [client/post (fn [_url req]
+                                {:body req})]
       (is (= (t/->KintoneResponse
               {:headers {"X-Cybozu-API-Token" "TestApiToken"
                          "X-HTTP-Method-Override" "GET"}
                :content-type :json
-               :async? true
+               :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}
                :as :byte-array}
@@ -530,18 +549,19 @@
               {:headers {"X-Cybozu-API-Token" "TestApiToken"
                          "X-HTTP-Method-Override" "GET"}
                :content-type :json
-               :async? true
+               :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :form-params {:id 1}
-               :as :stream}
+               :as :auto}
               nil)
              (<!! (pt/-get-blob conn url {:params {:id 1}
-                                          :as :stream}))))))
+                                          :as :auto}))))))
 
   (testing "Positive but custom handler"
-    (with-redefs [client/post (fn [_url req h _eh]
-                                (h {:body req}))]
+    (with-redefs [client/post (fn [_url req]
+                                {:body req})]
       (is (= (t/->KintoneResponse
               {:id 1}
               nil)
@@ -553,11 +573,11 @@
     (testing "ExceptionInfo"
       (testing "JSON response"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -567,11 +587,11 @@
 
       (testing "HTML response"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "text/html; charset=utf-8"}
-                                      :body "<!DOCTYPE html><html></html>"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "text/html; charset=utf-8"}
+                                         :body "<!DOCTYPE html><html></html>"})))]
           (is (= (t/->KintoneResponse
                   nil
                   {:status 400
@@ -581,11 +601,11 @@
 
       (testing "custom error-handler"
         (with-redefs [client/post
-                      (fn [_url _req _h eh]
-                        (eh (ex-info "Test error"
-                                     {:status 400
-                                      :headers {"Content-Type" "application/json; charset=utf-8"}
-                                      :body "{\"message\":\"Something bad happen\"}"})))]
+                      (fn [_url _req]
+                        (throw (ex-info "Test error"
+                                        {:status 400
+                                         :headers {"Content-Type" "application/json; charset=utf-8"}
+                                         :body "{\"message\":\"Something bad happen\"}"})))]
           (is (= (t/->KintoneResponse
                   nil
                   "{\"message\":\"Something bad happen\"}")
@@ -595,8 +615,8 @@
 
     (testing "Exception"
       (with-redefs [client/post
-                    (fn [_url _req _h eh]
-                      (eh (Exception. "Test error")))]
+                    (fn [_url _req]
+                      (throw (Exception. "Test error")))]
         (let [{:keys [status status-text response]}
               (:err (<!! (pt/-get-blob conn url {:params {:id 1}})))]
           (is (= status -1))
@@ -612,7 +632,9 @@
                :accept :json
                :as :json
                :coerce :unexceptional
+               :retry-handler no-retry
                :connection-timeout 10000
+               :connection-request-timeout 10000
                :socket-timeout 30000
                :multipart [{:id 1}]
                :multipart-charset "UTF-8"
@@ -686,3 +708,122 @@
           (is (= status -1))
           (is (= status-text "Test error"))
           (is (= (type response) Exception)))))))
+
+(deftest connection-pool-test
+  (with-redefs [client/post (fn [_url req]
+                              {:body (:connection-manager req)})]
+    (testing "The shared pool is used by default"
+      (let [pool (:res (<!! (pt/-post (new-connection {:auth auth
+                                                       :domain "sample.kintone.com"})
+                                      url
+                                      {})))]
+        (is (conn-mgr/reusable? pool))
+        (is (identical? pool
+                        (:res (<!! (pt/-post (new-connection {:auth auth
+                                                              :domain "other.kintone.com"})
+                                             url
+                                             {})))))))
+
+    (testing "The given pool is used"
+      (let [pool (make-connection-pool)]
+        (try
+          (is (identical? pool
+                          (:res (<!! (pt/-post (new-connection {:auth auth
+                                                                :domain "sample.kintone.com"
+                                                                :connection-pool pool})
+                                               url
+                                               {})))))
+          (finally
+            (conn-mgr/shutdown-manager pool)))))
+
+    (testing "No pool is used when it is false"
+      (is (nil? (:res (<!! (pt/-post conn url {})))))))
+
+  (testing "A value that is neither a pool nor false is rejected"
+    (is (thrown? IllegalArgumentException
+          (new-connection {:auth auth
+                           :domain "sample.kintone.com"
+                           :connection-pool true})))))
+
+(deftest make-connection-pool-test
+  (testing "The default limits suit kintone"
+    (let [pool (make-connection-pool)]
+      (try
+        (is (conn-mgr/reusable? pool))
+        (is (= 100 (.getDefaultMaxPerRoute pool)))
+        (is (= 1000 (.getMaxTotal pool)))
+        (finally
+          (conn-mgr/shutdown-manager pool)))))
+
+  (testing "Options override the defaults"
+    (let [pool (make-connection-pool {:default-per-route 5 :threads 20})]
+      (try
+        (is (= 5 (.getDefaultMaxPerRoute pool)))
+        (is (= 20 (.getMaxTotal pool)))
+        (finally
+          (conn-mgr/shutdown-manager pool))))))
+
+(deftest connection-timeout-test
+  (with-redefs [client/post (fn [_url req]
+                              {:body (select-keys req [:connection-timeout :connection-request-timeout])})]
+    (testing "Waiting for a connection from the pool is limited by default"
+      (is (= {:connection-timeout 10000 :connection-request-timeout 10000}
+             (:res (<!! (pt/-post conn url {}))))))
+
+    (testing "Each timeout is set by its own option"
+      (is (= {:connection-timeout 500 :connection-request-timeout 10000}
+             (:res (<!! (pt/-post (assoc conn :connection-timeout 500) url {})))))
+      (is (= {:connection-timeout 10000 :connection-request-timeout 500}
+             (:res (<!! (pt/-post (assoc conn :connection-request-timeout 500) url {}))))))))
+
+(deftest channel-test
+  (with-redefs [client/post (fn [_url req]
+                              {:body req})]
+    (let [c (pt/-post conn url {})]
+      (is (some? (<!! c)))
+      (is (nil? (<!! c))
+          "The channel is closed after the response"))))
+
+(deftest -get-blob-json-error-test
+  (with-redefs [client/post
+                (fn [_url _req]
+                  (throw (ex-info "Test error"
+                                  {:status 404
+                                   :headers {"Content-Type" "application/json; charset=utf-8"}
+                                   :body (.getBytes "{\"message\":\"Not found\"}" "UTF-8")})))]
+    (is (= (t/->KintoneResponse
+            nil
+            {:status 404
+             :status-text "404"
+             :response {:message "Not found"}})
+           (<!! (pt/-get-blob conn url {:params {:fileKey "x"}}))))))
+
+(deftest -get-blob-stream-test
+  (with-redefs [client/post (fn [_url req]
+                              {:body (.getBytes "abc") :as (:as req)})]
+    (let [res (:res (<!! (pt/-get-blob (assoc conn :handler identity) url {:as :stream})))]
+      (is (= :byte-array (:as res))
+          "The body is read completely before the stream is returned")
+      (is (= "abc" (slurp (:body res)))))))
+
+(deftest -get-blob-reader-test
+  (testing "The body is read completely before the reader is returned"
+    (with-redefs [client/post (fn [_url req]
+                                {:body (.getBytes "あいう" "Shift_JIS")
+                                 :headers {"content-type" "text/plain; charset=Shift_JIS"}
+                                 :as (:as req)})]
+      (let [res (:res (<!! (pt/-get-blob (assoc conn :handler identity) url {:as :reader})))]
+        (is (= :byte-array (:as res)))
+        (is (instance? java.io.Reader (:body res)))
+        (is (= "あいう" (slurp (:body res)))))))
+
+  (testing "A JSON error response is parsed"
+    (with-redefs [client/post (fn [_url req]
+                                (is (= :byte-array (:as req)))
+                                (throw (ex-info "error"
+                                                {:status 404
+                                                 :reason-phrase "Not Found"
+                                                 :headers {"Content-Type" "application/json"}
+                                                 :body (.getBytes "{\"code\":\"GAIA_BL01\"}")})))]
+      (is (= {:code "GAIA_BL01"}
+             (:response (:err (<!! (pt/-get-blob conn url {:as :reader})))))))))
