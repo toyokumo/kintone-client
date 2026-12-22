@@ -560,7 +560,12 @@
   (is (= (t/->KintoneResponse {:url "https://test.kintone.com/k/v1/file.json"
                                :req {:params {:fileKey "a file key"}}}
                               nil)
-         (async/<!! (r/file-download h/fake-conn "a file key")))))
+         (async/<!! (r/file-download h/fake-conn "a file key"))))
+  (is (= (t/->KintoneResponse {:url "https://test.kintone.com/k/v1/file.json"
+                               :req {:params {:fileKey "a file key"}
+                                     :as :lazy-stream}}
+                              nil)
+         (async/<!! (r/file-download h/fake-conn "a file key" :lazy-stream)))))
 
 (deftest bulk-request-test
   (is (= (t/->KintoneResponse

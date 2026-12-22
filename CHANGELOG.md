@@ -1,6 +1,13 @@
 # Change Log
 
 ## Unreleased
+### Added
+- `kintone-client.record/file-download` accepts `:lazy-stream` as the `as` argument.
+  It returns an `InputStream` that reads the file from the connection as you read it,
+  so a large file is not read into memory as a whole.
+  - You must close the stream. It holds a connection of the pool until then.
+  - The other values, including `:stream` and `:reader`, still read the whole file into memory
+    before the response is returned.
 
 ## 0.7.256
 ### Added

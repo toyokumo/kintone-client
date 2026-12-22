@@ -9,6 +9,15 @@
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t])
   (:import
+   (com.sun.net.httpserver
+    HttpHandler
+    HttpServer)
+   (java.io
+    IOException
+    InputStream)
+   (java.net
+    InetAddress
+    InetSocketAddress)
    (java.util.concurrent
     TimeUnit)
    (org.apache.http
@@ -847,6 +856,119 @@
                                                  :body (.getBytes "{\"code\":\"GAIA_BL01\"}")})))]
       (is (= {:code "GAIA_BL01"}
              (:response (:err (async/<!! (pt/-get-blob conn url {:as :reader})))))))))
+
+(defn- with-server
+  "Starts a local HTTP server that sends the responses in order, and calls f with
+  a connection that has a pool of its own, the URL, and a function that returns
+  the number of connections of the pool in use.
+  :length is the Content-Length when it differs from the size of the body."
+  [responses f]
+  (let [rest-responses (atom responses)
+        server (HttpServer/create (InetSocketAddress. (InetAddress/getLoopbackAddress) 0) 0)
+        pool (make-connection-pool)]
+    (.createContext server "/"
+                    (reify HttpHandler
+                      (handle [_ exchange]
+                        (let [[{:keys [status content-type ^bytes body length]}] @rest-responses]
+                          (swap! rest-responses rest)
+                          (with-open [exchange exchange]
+                            (.add (.getResponseHeaders exchange) "Content-Type" content-type)
+                            (.sendResponseHeaders exchange status (or length (alength body)))
+                            (.write (.getResponseBody exchange) body)
+                            (.flush (.getResponseBody exchange)))))))
+    (.start server)
+    (try
+      (f (assoc conn :connection-pool pool)
+         (str "http://localhost:" (.getPort (.getAddress server)) "/k/v1/file.json")
+         #(.getLeased (.getTotalStats pool)))
+      (finally
+        (close-connection-pool pool)
+        (.stop server 0)))))
+
+(def ^:private file-response
+  {:status 200 :content-type "application/octet-stream" :body (.getBytes "abc")})
+
+(defn- error-response [status]
+  {:status status
+   :content-type "application/json; charset=utf-8"
+   :body (.getBytes "{\"code\":\"GAIA_BL01\"}")})
+
+(deftest -get-blob-lazy-stream-test
+  (testing "The stream holds a connection until it is closed"
+    (with-server [file-response]
+      (fn [conn url leased]
+        (let [res (async/<!! (pt/-get-blob conn url {:as :lazy-stream}))]
+          (is (nil? (:err res)))
+          (is (= 1 (leased)))
+          (with-open [^InputStream body (:res res)]
+            (is (= (int \a) (.read body)))
+            (is (= 1 (leased))))
+          (is (= 0 (leased)))))))
+
+  (testing "The stream gives the whole body"
+    (with-server [file-response]
+      (fn [conn url _leased]
+        (with-open [^InputStream body (:res (async/<!! (pt/-get-blob conn url {:as :lazy-stream})))]
+          (is (= "abc" (slurp body)))))))
+
+  (testing "An error response is parsed and holds no connection"
+    (with-server [(error-response 404)]
+      (fn [conn url leased]
+        (is (= (t/->KintoneResponse nil {:status 404
+                                         :status-text "404"
+                                         :response {:code "GAIA_BL01"}})
+               (async/<!! (pt/-get-blob conn url {:as :lazy-stream}))))
+        (is (= 0 (leased))))))
+
+  (testing "An error-handler receives the body as bytes, as with the other values of :as"
+    (with-server [(error-response 404)]
+      (fn [conn url _leased]
+        (is (= "{\"code\":\"GAIA_BL01\"}"
+               (-> (assoc conn :error-handler ex-data)
+                   (pt/-get-blob url {:as :lazy-stream})
+                   async/<!!
+                   :err
+                   :body
+                   (String.)))))))
+
+  (testing "A request sent again holds only the connection of the last response"
+    (with-redefs [kintone-client.connection/sleep (constantly nil)]
+      (with-server [(error-response 503) (error-response 502) file-response]
+        (fn [conn url leased]
+          (with-open [^InputStream body (:res (async/<!! (pt/-get-blob (assoc conn :retry-count 2)
+                                                                       url
+                                                                       {:as :lazy-stream})))]
+            (is (= 1 (leased)))
+            (is (= "abc" (slurp body))))
+          (is (= 0 (leased)))))))
+
+  (testing "The stream is closed when the handler throws an exception"
+    (with-server [file-response]
+      (fn [conn url leased]
+        (is (= "Handler error"
+               (-> (assoc conn :handler (fn [_] (throw (Exception. "Handler error"))))
+                   (pt/-get-blob url {:as :lazy-stream})
+                   async/<!!
+                   :err
+                   :status-text)))
+        (is (= 0 (leased))))))
+
+  (testing "A connection lost while reading throws an exception to the reader"
+    (with-server [(assoc file-response :length 100)]
+      (fn [conn url leased]
+        (let [{:keys [res err]} (async/<!! (pt/-get-blob conn url {:as :lazy-stream}))]
+          (is (nil? err))
+          (is (thrown? IOException
+                (slurp res)))
+          (is (= 0 (leased)))))))
+
+  (testing "It works without a pool"
+    (with-server [file-response]
+      (fn [conn url _leased]
+        (with-open [^InputStream body (:res (async/<!! (pt/-get-blob (assoc conn :connection-pool false)
+                                                                     url
+                                                                     {:as :lazy-stream})))]
+          (is (= "abc" (slurp body))))))))
 
 (defn- failing
   "Returns a mock of a clj-http function that fails with the statuses in order

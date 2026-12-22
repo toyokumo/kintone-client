@@ -610,7 +610,21 @@
 
   as - A keyword that is used for output coercion.
        default :byte-array
-       See clj-http document for detail."
+       See clj-http document for detail.
+       With any of them, including :stream and :reader, the whole file is
+       read into memory before the response is returned.
+
+       :lazy-stream is the only exception, and is not a value of clj-http.
+       It returns an InputStream that reads the file from the connection
+       as you read it, so a large file does not need as much memory.
+       You must close the stream, for example using with-open.
+         - The stream holds a connection of the pool until it is closed.
+           A stream left open may hold it forever, and requests fail
+           when no connection is left in the pool.
+         - Closing the stream halfway receives the rest of the file
+           before it returns.
+         - A failure while reading, such as a timeout, is thrown
+           by the stream and is not put into :err."
   ([conn file-key]
    (let [url (pt/-url conn path/file)
          params {:fileKey file-key}]
