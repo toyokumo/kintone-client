@@ -780,3 +780,25 @@
       (is (= :byte-array (:as res))
           "The body is read completely before the stream is returned")
       (is (= "abc" (slurp (:body res)))))))
+
+(deftest -get-blob-reader-test
+  (testing "The body is read completely before the reader is returned"
+    (with-redefs [client/post (fn [_url req]
+                                {:body (.getBytes "あいう" "Shift_JIS")
+                                 :headers {"content-type" "text/plain; charset=Shift_JIS"}
+                                 :as (:as req)})]
+      (let [res (:res (async/<!! (pt/-get-blob (assoc conn :handler identity) url {:as :reader})))]
+        (is (= :byte-array (:as res)))
+        (is (instance? java.io.Reader (:body res)))
+        (is (= "あいう" (slurp (:body res)))))))
+
+  (testing "A JSON error response is parsed"
+    (with-redefs [client/post (fn [_url req]
+                                (is (= :byte-array (:as req)))
+                                (throw (ex-info "error"
+                                                {:status 404
+                                                 :reason-phrase "Not Found"
+                                                 :headers {"Content-Type" "application/json"}
+                                                 :body (.getBytes "{\"code\":\"GAIA_BL01\"}")})))]
+      (is (= {:code "GAIA_BL01"}
+             (:response (:err (async/<!! (pt/-get-blob conn url {:as :reader})))))))))
