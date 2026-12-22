@@ -27,7 +27,8 @@
           :connection-timeout nil
           :socket-timeout nil
           :headers nil
-          :connection-pool nil}
+          :connection-pool nil
+          :connection-request-timeout nil}
          (into {} (new-connection {:auth auth
                                    :domain "sample.kintone.com"}))))
 
@@ -39,7 +40,8 @@
           :connection-timeout nil
           :socket-timeout nil
           :headers nil
-          :connection-pool nil}
+          :connection-pool nil
+          :connection-request-timeout nil}
          (into {} (new-connection {:auth auth
                                    :domain "sample.kintone.com"
                                    :handler println
@@ -768,9 +770,11 @@
       (is (= {:connection-timeout 10000 :connection-request-timeout 10000}
              (:res (async/<!! (pt/-post conn url {}))))))
 
-    (testing ":connection-timeout applies to both"
-      (is (= {:connection-timeout 500 :connection-request-timeout 500}
-             (:res (async/<!! (pt/-post (assoc conn :connection-timeout 500) url {}))))))))
+    (testing "Each timeout is set by its own option"
+      (is (= {:connection-timeout 500 :connection-request-timeout 10000}
+             (:res (async/<!! (pt/-post (assoc conn :connection-timeout 500) url {})))))
+      (is (= {:connection-timeout 10000 :connection-request-timeout 500}
+             (:res (async/<!! (pt/-post (assoc conn :connection-request-timeout 500) url {}))))))))
 
 (deftest channel-test
   (with-redefs [client/post (fn [_url req]

@@ -23,9 +23,10 @@
   - Add the `:connection-pool` option to `kintone-client.connection/new-connection`.
     Pass a pool made by the new `kintone-client.connection/make-connection-pool` to use it instead of the shared one,
     or `false` to open a new connection for every request as before.
-    The `Connection` record has a new `connection-pool` field, so `->Connection` takes one more positional argument.
-  - A request waits for a connection from the pool for `:connection-timeout` (10 seconds by default)
-    when all connections to the domain are in use, and then fails with `:status -1`.
+    The `Connection` record has new `connection-pool` and `connection-request-timeout` fields,
+    so `->Connection` takes two more positional arguments.
+  - A request waits for a connection from the pool for 10 seconds when all connections to the domain are in use,
+    and then fails with `:status -1`. Add the `:connection-request-timeout` option to change it.
   - The channel returned by every API function is closed after the response is delivered.
   - `:status-text` of an error that has no HTTP status (`:status -1`) may differ,
     for example `Read timed out` on a socket timeout.

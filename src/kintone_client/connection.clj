@@ -143,13 +143,13 @@
          (->error-response error-handler e))))))
 
 (defn- build-req
-  [{:keys [auth connection-timeout socket-timeout headers]} req]
+  [{:keys [auth connection-timeout socket-timeout headers connection-request-timeout]} req]
   (cond-> (assoc *default-req*
                  :headers (merge (pt/-header auth)
                                  headers
                                  (:headers req)))
-    connection-timeout (assoc :connection-timeout connection-timeout
-                              :connection-request-timeout connection-timeout)
+    connection-timeout (assoc :connection-timeout connection-timeout)
+    connection-request-timeout (assoc :connection-request-timeout connection-request-timeout)
     socket-timeout (assoc :socket-timeout socket-timeout)
     (:params req) (assoc :form-params (:params req))))
 
@@ -177,7 +177,7 @@
   [auth domain guest-space-id
    handler error-handler
    connection-timeout socket-timeout
-   headers connection-pool]
+   headers connection-pool connection-request-timeout]
   pt/IRequest
   (-path [_ path]
     (if guest-space-id
@@ -241,11 +241,14 @@
   See: https://github.com/dakrone/clj-http
 
   :connection-timeout - The time to wait for establishing
-                        the connection with the remote host,
-                        and for a connection from the pool
-                        when all of them are in use.
+                        the connection with the remote host.
                         integer, milliseconds
                         optional, default 10s
+
+  :connection-request-timeout - The time to wait for a connection from the pool
+                                when all connections to the domain are in use.
+                                integer, milliseconds
+                                optional, default 10s
 
   :socket-timeout - The time to wait for getting data
                     after the connection established.
@@ -262,7 +265,7 @@
   [{:keys [auth domain guest-space-id
            handler error-handler
            connection-timeout socket-timeout
-           headers connection-pool]}]
+           headers connection-pool connection-request-timeout]}]
   (when-not (or (nil? connection-pool)
                 (false? connection-pool)
                 (instance? PoolingHttpClientConnectionManager connection-pool))
@@ -271,4 +274,4 @@
   (->Connection auth domain guest-space-id
                 handler error-handler
                 connection-timeout socket-timeout
-                headers connection-pool))
+                headers connection-pool connection-request-timeout))
