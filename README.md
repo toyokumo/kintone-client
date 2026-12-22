@@ -83,16 +83,21 @@ On older versions every running request uses a platform thread.
 
 #### Connection pool
 
-Connections to kintone are kept alive and reused through a pool shared by all `Connection` objects.
-You get this without any option.
+You do not need to set up anything. Connections to kintone are kept alive and reused
+through a pool shared by all `Connection` objects, which makes consecutive requests faster.
+
+The shared pool works as follows.
 
 - A connection is reused only for the same domain.
 - At most 100 requests per domain, which is the limit of concurrent requests of kintone, and 1000 in total
   are sent at the same time. A request over the limit waits for a connection.
 - A connection that has not been used for 60 seconds is closed when the next request is sent.
 
+Only when you want to change this behavior, pass `:connection-pool` to `new-connection`.
+
 ```clojure
-;; Use your own pool instead of the shared one.
+;; Use a pool of your own instead of the shared one,
+;; for example to change the limits or to use a client certificate.
 ;; The options are those of clj-http.conn-mgr/make-reusable-conn-manager, and all optional.
 ;;   :default-per-route - max connections per domain (default 100)
 ;;   :threads           - max connections in total (default 1000)
@@ -105,7 +110,7 @@ You get this without any option.
 ;; kintone-client never closes a pool you made. Close it when it is no longer used
 (conn/close-connection-pool pool)
 
-;; Or use no pool, which opens a new connection for every request
+;; Use no pool, which opens a new connection for every request
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"
                       :connection-pool false})
