@@ -159,11 +159,14 @@
 
 (defn- post-blob
   "The whole body is read before the connection goes back to the pool,
-  so a stream never holds a connection."
+  so a stream or a reader never holds a connection.
+  It also lets a JSON error response be read as bytes."
   [url req]
-  (if (= :stream (:as req))
-    (update (client/post url (assoc req :as :byte-array))
-            :body #(some-> ^bytes % ByteArrayInputStream.))
+  (if (#{:stream :reader} (:as req))
+    (let [res (client/post url (assoc req :as :byte-array))]
+      (if-let [body (:body res)]
+        (client/coerce-response-body req (assoc res :body (ByteArrayInputStream. body)))
+        res))
     (client/post url req)))
 
 (defrecord Connection
