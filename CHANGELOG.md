@@ -1,6 +1,10 @@
 # Change Log
 
 ## Unreleased
+### Changed
+- Use Clojure CLI (`deps.edn`) and [build.edn](https://github.com/liquidz/build.edn) instead of Leiningen to build and release.
+  - The version is now `0.7.<the number of commits>`.
+
 ### Breaking
 - Drop ClojureScript support. kintone-client is now a Clojure only library.
   - All namespaces except `kintone-client.constant.path.*` are `.clj` files and can no longer be required from ClojureScript.

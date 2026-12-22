@@ -1,0 +1,17 @@
+{:paths ["src"]
+ :deps {org.clojure/clojure {:mvn/version "1.11.2"}
+        org.clojure/core.async {:mvn/version "1.6.681"}
+        clj-http/clj-http {:mvn/version "3.12.3"}
+        cheshire/cheshire {:mvn/version "5.13.0"}}
+
+ :aliases
+ {:dev {:extra-paths ["dev" "test" "dev-resources"]
+        :extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}}}
+
+  :test {:main-opts ["-m" "kaocha.runner"]}
+
+  :outdated {:deps {com.github.liquidz/antq {:mvn/version "RELEASE"}}
+             :main-opts ["-m" "antq.core"]}
+
+  :build {:deps {com.github.liquidz/build.edn {:mvn/version "0.11.266"}}
+          :ns-default build-edn.main}}}

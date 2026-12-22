@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: DeLaGuardo/setup-clojure@master
         with:
-          cljstyle: latest
+          cljstyle: '0.17.642'
       - run: make format-check
 
   clj_kondo:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: DeLaGuardo/setup-clojure@master
         with:
-          clj-kondo: latest
+          clj-kondo: '2026.12.07'
       - run: make lint
 
   test:
@@ -31,26 +31,24 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
-          java-version: '11'
+          java-version: '25'
           java-package: jdk
           architecture: x64
 
       - uses: DeLaGuardo/setup-clojure@master
         with:
-          lein: '2.11.2'
+          cli: '1.12.8.1686'
 
       - name: Show versions
         run: |
           java -version
-          lein version
+          clojure --version
 
       - name: Cache dependencies
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.m2
-            ~/.lein
-          key: clj-cache-test-${{ hashFiles('project.clj') }}
+          path: ~/.m2
+          key: clj-cache-test-${{ hashFiles('deps.edn') }}
           restore-keys: |
             clj-cache-test-
 

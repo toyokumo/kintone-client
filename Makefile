@@ -1,13 +1,23 @@
-.PHONY: test
-
+.PHONY: lint
 lint:
 	clj-kondo --lint src:test
 
+.PHONY: format-check
 format-check:
 	cljstyle check --report -v
 
+.PHONY: clean
 clean:
-	lein clean
+	rm -rf target
 
+.PHONY: test
 test:
-	lein do clean, test
+	clojure -M:dev:test
+
+.PHONY: install
+install:
+	clojure -T:build install
+
+.PHONY: outdated
+outdated:
+	clojure -M:outdated

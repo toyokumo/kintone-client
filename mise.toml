@@ -1,0 +1,6 @@
+# Tool versions for local development. Keep in sync with .github/workflows/*.yml
+[tools]
+java = "zulu-25"
+clojure = "1.12.8.1686"
+clj-kondo = "2026.12.07"
+cljstyle = "0.17.642"
