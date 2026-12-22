@@ -14,10 +14,6 @@ Every API run asynchronously to use [clj-http](https://github.com/dakrone/clj-ht
 [core.async](https://github.com/clojure/core.async).
 They return a channel of core.async.
 
-> **Note**
-> ClojureScript support was removed after 0.6.3. Use 0.6.3 or earlier if you need it.
-> Only the constant namespaces (`kintone-client.constant.path.*`) are still available from ClojureScript.
-
 - `kintone-client.authentication` : Make Auth object.
 - `kintone-client.connection` : Make connection object.
 - `kintone-client.types` : Type definitions such as response object.
@@ -28,7 +24,7 @@ They return a channel of core.async.
 
 ## Usage
 
-Follow bellow the steps.
+Follow the steps below.
 
 1. Make `Auth` object
 1. Make `Connection` object
@@ -76,30 +72,84 @@ Follow bellow the steps.
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"
                       :guest-space-id 1})
+```
 
-;; Connections to kintone are kept alive and reused through a shared pool by default.
-;; Use your own pool instead. The options are optional
+Each request runs on a virtual thread on Java 21 or later, so Java 21 or later is recommended.
+On older versions every running request uses a platform thread.
+
+#### Connection pool
+
+You do not need to set up anything. Connections to kintone are kept alive and reused
+through a pool shared by all `Connection` objects, which makes consecutive requests faster.
+
+The shared pool works as follows.
+
+- A connection is reused only for the same domain.
+- At most 100 requests per domain, which is the limit of concurrent requests of kintone, and 1000 in total
+  are sent at the same time. A request over the limit waits for a connection.
+- A connection that has not been used for 60 seconds is closed when the next request is sent.
+
+Only when you want to change this behavior, pass `:connection-pool` to `new-connection`.
+
+```clojure
+;; Use a pool of your own instead of the shared one,
+;; for example to change the limits or to use a client certificate.
+;; The options are those of clj-http.conn-mgr/make-reusable-conn-manager, and all optional.
+;;   :default-per-route - max connections per domain (default 100)
+;;   :threads           - max connections in total (default 1000)
+;;   :timeout           - lifetime of a connection in seconds (default 300)
 (def pool (conn/make-connection-pool {:default-per-route 10}))
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"
                       :connection-pool pool})
 
-;; Or open a new connection for every request
+;; kintone-client never closes a pool you made. Close it when it is no longer used
+(conn/close-connection-pool pool)
+
+;; Use no pool, which opens a new connection for every request
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"
                       :connection-pool false})
+```
 
-;; Send a request again, up to 3 times, when kintone responds with
-;; 429 (too many concurrent requests) or 503.
-;; A request that only reads is also sent again on 502 and 504,
-;; except getting records by a cursor.
-;; Nothing is sent again by default
+#### Timeouts
+
+All of them are in milliseconds. A request that times out fails with `:status -1`.
+
+| Option | The time to wait for | Default |
+| ------ | -------------------- | ------- |
+| `:connection-timeout` | establishing the connection with kintone | 10 seconds |
+| `:connection-request-timeout` | a connection from the pool when all connections to the domain are in use | 30 seconds |
+| `:socket-timeout` | data after the connection is established | 30 seconds |
+
+```clojure
+(conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
+                      :domain "sample.kintone.com"
+                      :connection-timeout 5000
+                      :connection-request-timeout 60000
+                      :socket-timeout 60000})
+```
+
+#### Retry
+
+Nothing is sent again by default. With `:retry-count`, a request is sent again, up to that many times,
+when kintone responds with an HTTP status that the request may succeed after.
+
+- 429 (too many concurrent requests) and 503: every request.
+- 502 and 504: only a request that reads, except getting records by a cursor.
+  kintone may have processed the request already, so a request that writes is not sent again.
+- Other statuses, and a failure without an HTTP status such as a timeout, are not sent again.
+- A file upload from a stream (`InputStream`) is never sent again, even on 429 and 503,
+  because the stream cannot be read twice.
+
+It waits 1, 2, 4, 8 and then 10 seconds before sending again, so it waits 7 seconds in total
+with `:retry-count 3`. The time each attempt takes comes on top of that, and the timeouts apply to every attempt.
+
+```clojure
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"
                       :retry-count 3})
 ```
-
-Requests run on virtual threads, so Java 21 or later is recommended.
 
 ### Call API
 
@@ -118,13 +168,13 @@ You should use `Connection` object as the first argument on every API call.
       id 1
       ;; Block the thread and get response
       res (async/<!! (record/get-record conn app id))]
-  ;; Every API response is kintone-client.types/KintoneResonse
+  ;; Every API response is kintone-client.types/KintoneResponse
   (if (:err res)
-    (log/error "Something bad happen")
+    (println "Something bad happened" (:err res))
     (:res res)))
 ;; success => {:record {:$id {:type "__ID__", :value "1"} ...}
 ;; fail => {:status 404
-;;          :status-text "Not Found"
+;;          :status-text "404"
 ;;          :response {:code "GAIA_RE01" ...}}
 ```
 
@@ -173,13 +223,14 @@ These tests actually interact with a kintone app and space (not included in CI).
 These are good examples of the usage of kintone-client.
 
 ### How to run
-- import dev-resources/kintone-clj-test.zip
+- import dev-resources/kintone-client-test.zip to make an app for the tests.
+  Do not use an app that has records you need: the tests delete all records in the app.
 - create kintone space (the tests create many apps in this space)
-- fill dev-resources/config.edn
+- fill dev-resources/config.edn. `:domain` is the full domain name such as `sample.cybozu.com`
 ```edn
 {:auth {:basic {:username "username" :password "password"}
         :api-token "api-token"}
- :domain "domain"
+ :domain "sample.cybozu.com"
  :app 9999
  :space 99}
 ```

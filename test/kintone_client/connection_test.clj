@@ -5,10 +5,16 @@
    [clojure.core.async :as async]
    [clojure.test :refer [deftest is testing]]
    [kintone-client.authentication :as auth]
-   [kintone-client.connection :refer [make-connection-pool new-connection]]
+   [kintone-client.connection :refer [close-connection-pool make-connection-pool new-connection]]
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t])
   (:import
+   (java.util.concurrent
+    TimeUnit)
+   (org.apache.http
+    HttpHost)
+   (org.apache.http.conn.routing
+    HttpRoute)
    (org.apache.http.entity.mime
     HttpMultipartMode)))
 
@@ -736,7 +742,7 @@
                                                      url
                                                      {})))))
           (finally
-            (conn-mgr/shutdown-manager pool)))))
+            (close-connection-pool pool)))))
 
     (testing "No pool is used when it is false"
       (is (nil? (:res (async/<!! (pt/-post conn url {})))))))
@@ -755,7 +761,7 @@
         (is (= 100 (.getDefaultMaxPerRoute pool)))
         (is (= 1000 (.getMaxTotal pool)))
         (finally
-          (conn-mgr/shutdown-manager pool)))))
+          (close-connection-pool pool)))))
 
   (testing "Options override the defaults"
     (let [pool (make-connection-pool {:default-per-route 5 :threads 20})]
@@ -763,7 +769,19 @@
         (is (= 5 (.getDefaultMaxPerRoute pool)))
         (is (= 20 (.getMaxTotal pool)))
         (finally
-          (conn-mgr/shutdown-manager pool))))))
+          (close-connection-pool pool))))))
+
+(deftest close-connection-pool-test
+  (let [pool (make-connection-pool)]
+    (close-connection-pool pool)
+    (testing "A closed pool gives no connection"
+      (is (thrown? IllegalStateException
+            (.get (.requestConnection pool (HttpRoute. (HttpHost. "sample.kintone.com" 443 "https")) nil)
+                  1
+                  TimeUnit/SECONDS))))
+
+    (testing "Closing it again is harmless"
+      (is (nil? (close-connection-pool pool))))))
 
 (deftest connection-timeout-test
   (with-redefs [client/post (fn [_url req]
