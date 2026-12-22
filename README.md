@@ -88,6 +88,14 @@ Follow bellow the steps.
 (conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
                       :domain "sample.kintone.com"
                       :connection-pool false})
+
+;; Send a request again, up to 3 times, when kintone responds with
+;; 429 (too many concurrent requests) or 503.
+;; A request that only reads is also sent again on 502 and 504.
+;; Nothing is sent again by default
+(conn/new-connection {:auth (auth/new-auth {:api-token "xyz.."})
+                      :domain "sample.kintone.com"
+                      :retry-count 3})
 ```
 
 Requests run on virtual threads, so Java 21 or later is recommended.

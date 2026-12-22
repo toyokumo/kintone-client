@@ -27,7 +27,8 @@
           :connection-timeout nil
           :socket-timeout nil
           :headers nil
-          :connection-pool nil}
+          :connection-pool nil
+          :retry-count nil}
          (into {} (new-connection {:auth auth
                                    :domain "sample.kintone.com"}))))
 
@@ -39,7 +40,8 @@
           :connection-timeout nil
           :socket-timeout nil
           :headers nil
-          :connection-pool nil}
+          :connection-pool nil
+          :retry-count nil}
          (into {} (new-connection {:auth auth
                                    :domain "sample.kintone.com"
                                    :handler println
@@ -802,3 +804,124 @@
                                                  :body (.getBytes "{\"code\":\"GAIA_BL01\"}")})))]
       (is (= {:code "GAIA_BL01"}
              (:response (:err (async/<!! (pt/-get-blob conn url {:as :reader})))))))))
+
+(defn- failing
+  "Returns a mock of a clj-http function that fails with the statuses in order
+  and then succeeds, and an atom that counts its calls."
+  [statuses]
+  (let [calls (atom 0)]
+    [(fn [_url _req]
+       (let [status (nth statuses @calls nil)]
+         (swap! calls inc)
+         (if status
+           (throw (ex-info "error" {:status status}))
+           {:body "ok"})))
+     calls]))
+
+(deftest retry-test
+  (let [conn (assoc conn :retry-count 2)
+        sleeps (atom [])]
+    (with-redefs [kintone-client.connection/sleep #(swap! sleeps conj %)]
+      (testing "A request is sent again on 429 and 503, and the success is returned"
+        (let [[f calls] (failing [429 503])]
+          (with-redefs [client/post f]
+            (reset! sleeps [])
+            (is (= (t/->KintoneResponse "ok" nil)
+                   (async/<!! (pt/-post conn url {}))))
+            (is (= 3 @calls))
+            (is (= [1000 2000] @sleeps)))))
+
+      (testing "The last error is returned when the count is used up"
+        (let [[f calls] (failing [503 503 503 503])]
+          (with-redefs [client/put f]
+            (is (= {:status 503 :status-text "503" :response nil}
+                   (:err (async/<!! (pt/-put conn url {})))))
+            (is (= 3 @calls)))))
+
+      (testing "The handlers are called once, with the last result"
+        (let [[f _] (failing [503])
+              handled (atom 0)]
+          (with-redefs [client/post f]
+            (async/<!! (pt/-post (assoc conn
+                                        :handler #(do (swap! handled inc) %)
+                                        :error-handler #(do (swap! handled inc) %))
+                                 url
+                                 {}))
+            (is (= 1 @handled)))))
+
+      (testing "A request that reads is sent again on 502 and 504"
+        (let [[f calls] (failing [502 504])]
+          (with-redefs [client/post f]
+            (is (nil? (:err (async/<!! (pt/-get conn url {})))))
+            (is (= 3 @calls))))
+        (let [[f calls] (failing [502 504])]
+          (with-redefs [client/get f]
+            (is (nil? (:err (async/<!! (pt/-get conn user-api-url {})))))
+            (is (= 3 @calls))))
+        (let [[f calls] (failing [502 504])]
+          (with-redefs [client/post f]
+            (is (nil? (:err (async/<!! (pt/-get-blob conn url {})))))
+            (is (= 3 @calls)))))
+
+      (testing "A request that writes is not sent again on 502 and 504"
+        (doseq [status [502 504]
+                [redef send] [[#'client/post pt/-post]
+                              [#'client/put pt/-put]
+                              [#'client/delete pt/-delete]
+                              [#'client/post pt/-multipart-post]]]
+          (let [[f calls] (failing [status])]
+            (with-redefs-fn {redef f}
+              #(is (= status (:status (:err (async/<!! (send conn url {})))))))
+            (is (= 1 @calls)))))
+
+      (testing "Other statuses are not sent again"
+        (doseq [status [400 401 403 404 500 520]]
+          (let [[f calls] (failing [status])]
+            (with-redefs [client/post f]
+              (is (= status (:status (:err (async/<!! (pt/-get conn url {})))))))
+            (is (= 1 @calls)))))
+
+      (testing "A failure without a status is not sent again"
+        (let [calls (atom 0)]
+          (with-redefs [client/post (fn [_url _req]
+                                      (swap! calls inc)
+                                      (throw (java.net.SocketTimeoutException. "Read timed out")))]
+            (is (= -1 (:status (:err (async/<!! (pt/-get conn url {}))))))
+            (is (= 1 @calls)))))
+
+      (testing "A file upload from a stream is not sent again"
+        (let [[f calls] (failing [503])]
+          (with-redefs [client/post f]
+            (is (= 503 (:status (:err (async/<!! (pt/-multipart-post
+                                                  conn
+                                                  url
+                                                  {:multipart [{:name "file"
+                                                                :content (java.io.ByteArrayInputStream.
+                                                                          (.getBytes "abc"))}]}))))))
+            (is (= 1 @calls)))))
+
+      (testing "A file upload that is not from a stream is sent again"
+        (let [[f calls] (failing [503])]
+          (with-redefs [client/post f]
+            (is (nil? (:err (async/<!! (pt/-multipart-post
+                                        conn
+                                        url
+                                        {:multipart [{:name "file" :content "abc"}]})))))
+            (is (= 2 @calls)))))
+
+      (testing "Nothing is sent again by default"
+        (let [[f calls] (failing [503])]
+          (with-redefs [client/post f]
+            (is (= 503 (:status (:err (async/<!! (pt/-post (assoc conn :retry-count nil) url {}))))))
+            (is (= 1 @calls))))))))
+
+(deftest retry-interval-test
+  (is (= [1000 2000 4000 8000 10000 10000 10000]
+         (map @#'kintone-client.connection/retry-interval-ms [0 1 2 3 4 5 100]))))
+
+(deftest invalid-retry-count-test
+  (doseq [retry-count [-1 1.5 "1"]]
+    (is (thrown? IllegalArgumentException
+          (new-connection {:auth auth
+                           :domain "sample.kintone.com"
+                           :retry-count retry-count})))))
