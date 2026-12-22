@@ -6,13 +6,15 @@
    [clj-http.conn-mgr :as conn-mgr]
    [clojure.core.async :as async]
    [clojure.string :as str]
+   [kintone-client.constant.path.record :as path.record]
    [kintone-client.protocols :as pt]
    [kintone-client.types :as t])
   (:import
    (clojure.lang
     ExceptionInfo)
    (java.io
-    ByteArrayInputStream)
+    ByteArrayInputStream
+    InputStream)
    (java.lang
     Exception)
    (java.util.concurrent
@@ -125,20 +127,68 @@
     (nil? connection-pool) @default-pool
     :else connection-pool))
 
+(defn- read-request?
+  "Whether a request only reads, so sending it twice changes nothing.
+  Getting records by a cursor is not one: every call moves the cursor forward,
+  so sending it twice would skip records."
+  [f url req]
+  (and (or (= f client/get)
+           (= "GET" (get-in req [:headers "X-HTTP-Method-Override"])))
+       (not (str/ends-with? url path.record/cursor))))
+
+(defn- resendable?
+  "A multipart content given as a stream can be read only once."
+  [req]
+  (not-any? #(instance? InputStream (:content %)) (:multipart req)))
+
+(defn- retry-status?
+  "Whether a request that failed with the status may succeed when it is sent again.
+  429 (too many concurrent requests) and 503 are returned before kintone processes
+  the request, so any request is sent again.
+  502 and 504 can be returned after kintone processed it,
+  so only a request that reads is sent again."
+  [status read?]
+  (or (contains? #{429 503} status)
+      (and read? (contains? #{502 504} status))))
+
+(defn- retry-interval-ms
+  "1, 2, 4, 8 and then 10 seconds."
+  [retried]
+  (min 10000 (* 1000 (bit-shift-left 1 (min retried 4)))))
+
+(defn- sleep [ms]
+  (Thread/sleep (long ms)))
+
 (defn- send-request
   "Sends a blocking request on an I/O thread (a virtual thread on Java 21+).
   Returns a channel that receives a KintoneResponse and then closes."
-  [{:keys [handler error-handler] :as conn} f url req]
-  (let [pool (pool-of conn)]
+  [{:keys [handler error-handler retry-count] :as conn} f url req]
+  (let [pool (pool-of conn)
+        req (cond-> req
+              pool (assoc :connection-manager pool))
+        retry-count (if (resendable? req) (or retry-count 0) 0)
+        read? (read-request? f url req)]
     (async/io-thread
      (try
        (when pool
          ;; The pool closes an idle connection only when it is asked to.
          ;; Without this, connections to domains that are not requested again stay open.
          (.closeIdleConnections pool idle-timeout-seconds TimeUnit/SECONDS))
-       ;; clj-http throws an exception when the status is 400 or above.
-       (->response handler (f url (cond-> req
-                                    pool (assoc :connection-manager pool))))
+       (loop [retried 0]
+         ;; clj-http throws an exception when the status is 400 or above.
+         (let [res (try
+                     (f url req)
+                     (catch ExceptionInfo e
+                       (if (and (< retried retry-count)
+                                (retry-status? (:status (ex-data e)) read?))
+                         ::retry
+                         (throw e))))]
+           (if (= ::retry res)
+             (do
+               ;; This blocks only the thread of this request.
+               (sleep (retry-interval-ms retried))
+               (recur (inc retried)))
+             (->response handler res))))
        (catch Exception e
          (->error-response error-handler e))))))
 
@@ -177,7 +227,7 @@
   [auth domain guest-space-id
    handler error-handler
    connection-timeout socket-timeout
-   headers connection-pool connection-request-timeout]
+   headers connection-pool connection-request-timeout retry-count]
   pt/IRequest
   (-path [_ path]
     (if guest-space-id
@@ -262,17 +312,31 @@
                      through a pool shared by all connection objects.
                      Pass a pool made by make-connection-pool to use it instead,
                      or false to open a new connection for every request.
-                     optional, default the shared pool"
+                     optional, default the shared pool
+
+  :retry-count - How many times a request is sent again when it fails with
+                 an HTTP status that it may succeed after: 429 and 503 for
+                 every request, and also 502 and 504 for a request that reads,
+                 except getting records by a cursor.
+                 The request is sent again after 1, 2, 4, 8 and then 10 seconds.
+                 A failure without an HTTP status, such as a timeout, and
+                 a file upload from a stream are not sent again.
+                 integer
+                 optional, default 0"
   [{:keys [auth domain guest-space-id
            handler error-handler
            connection-timeout socket-timeout
-           headers connection-pool connection-request-timeout]}]
+           headers connection-pool connection-request-timeout retry-count]}]
   (when-not (or (nil? connection-pool)
                 (false? connection-pool)
                 (instance? PoolingHttpClientConnectionManager connection-pool))
     (throw (IllegalArgumentException.
             ":connection-pool must be a pool made by make-connection-pool or false")))
+  (when-not (or (nil? retry-count)
+                (nat-int? retry-count))
+    (throw (IllegalArgumentException.
+            ":retry-count must be zero or a positive integer")))
   (->Connection auth domain guest-space-id
                 handler error-handler
                 connection-timeout socket-timeout
-                headers connection-pool connection-request-timeout))
+                headers connection-pool connection-request-timeout retry-count))

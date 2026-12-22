@@ -1,6 +1,15 @@
 # Change Log
 
 ## Unreleased
+### Added
+- Add the `:retry-count` option to `kintone-client.connection/new-connection`. The default is 0, which sends nothing again.
+  - A request is sent again, up to that many times, when kintone responds with 429 (too many concurrent requests) or 503.
+    A request that only reads is also sent again on 502 and 504, except getting records by a cursor,
+    because every call moves the cursor forward.
+  - It waits 1, 2, 4, 8 and then 10 seconds before sending again.
+  - A failure without an HTTP status, such as a timeout, and a file upload from a stream are not sent again.
+  - The `Connection` record has a new `retry-count` field, so `->Connection` takes one more positional argument.
+
 ### Changed
 - Use Clojure CLI (`deps.edn`) and [build.edn](https://github.com/liquidz/build.edn) instead of Leiningen to build and release.
   - The version is now `0.7.<the number of commits>`.
