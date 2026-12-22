@@ -38,7 +38,9 @@
    :retry-handler no-retry
    :connection-timeout (* 1000 10)
    ;; The time to wait for a connection from the pool when all of them are in use.
-   :connection-request-timeout (* 1000 10)
+   ;; A request in progress ends within the socket timeout, so a connection
+   ;; becomes free within the same time.
+   :connection-request-timeout (* 1000 30)
    :socket-timeout (* 1000 30)})
 
 (defn- format-err [err]
@@ -299,7 +301,7 @@
                                 when all connections to the domain are in use.
                                 It has no effect when :connection-pool is false.
                                 integer, milliseconds
-                                optional, default 10s
+                                optional, default 30s
 
   :socket-timeout - The time to wait for getting data
                     after the connection established.
