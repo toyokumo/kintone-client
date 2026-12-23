@@ -1,6 +1,10 @@
 # Change Log
 
 ## Unreleased
+### Changed
+- Java 24 or later is now recommended instead of Java 21 or later. The code is unchanged.
+  - On Java 21 to 23, requests may stop for minutes when more requests than the limit of the connection pool
+    are sent at the same time. See "Java 21 to 23" in the README for the cause and the workarounds.
 
 ## 0.7.264
 ### Added
