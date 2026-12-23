@@ -74,8 +74,9 @@ Follow the steps below.
                       :guest-space-id 1})
 ```
 
-Each request runs on a virtual thread on Java 21 or later, so Java 21 or later is recommended.
-On older versions every running request uses a platform thread.
+Java 24 or later is recommended. Each request runs on a virtual thread on Java 21 or later,
+but Java 21 to 23 have [a limitation](#java-21-to-23).
+On Java 20 or older every running request uses a platform thread.
 
 #### Connection pool
 
@@ -111,6 +112,31 @@ Only when you want to change this behavior, pass `:connection-pool` to `new-conn
                       :domain "sample.kintone.com"
                       :connection-pool false})
 ```
+
+#### Java 21 to 23
+
+On Java 21 to 23, requests may stop for minutes when more requests than the limit of the pool
+(100 per domain by default) are sent at the same time
+and about as many of them as CPU cores, or more, are waiting for a connection.
+Java 24 or later does not have this problem, nor does Java 20 or older, which has no virtual threads.
+
+The pool of Apache HttpClient waits for a connection inside `synchronized`. Before Java 24
+([JEP 491](https://openjdk.org/jeps/491)), a virtual thread waiting there does not release its carrier thread.
+There are only as many carrier threads as CPU cores by default. When waiting requests occupy all of them,
+the requests that already have a connection cannot proceed either, so no connection returns to the pool.
+`:connection-request-timeout` does not prevent this,
+because a request that has not got a carrier thread yet has not started to count the time.
+
+If you cannot use Java 24 or later, do one of the following.
+
+- Keep the number of requests sent at the same time within the limit of the pool.
+  A stream of `:lazy-stream` that is not closed yet counts as one of them.
+- Give the JVM at least as many carrier threads as the requests sent at the same time.
+  This applies to all virtual threads in the process.
+
+  ```
+  -Djdk.virtualThreadScheduler.parallelism=300 -Djdk.virtualThreadScheduler.maxPoolSize=300
+  ```
 
 #### Timeouts
 
